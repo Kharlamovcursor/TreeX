@@ -220,6 +220,9 @@ Room 2.8.5 (схема 6), кастомный DI (`AppContainer`), MVVM, син�
     `git push <url> main` → `5eaac7e..dbb3df8 main -> main`; `git push <url> v1.0.57` → `* [new tag] v1.0.57`.
   - Проверено на GitHub API: `refs/tags/v1.0.57` существует (tag object 9b1ea1e),
     `HEAD(main)` = `dbb3df82570916366d0ba6c2aef00b94e23f509c`.
+  - Создан GitHub Release **v1.0.57** (id 489072069) с ассетом `app-release.apk` (3.48 МБ):
+    https://github.com/Kharlamovcursor/TreeX/releases/tag/v1.0.57
+    (по образцу предыдущих релизов: тег пушится отдельно, Release создаётся через API).
   - Токен в URL использован разово (`-c credential.helper=`, в URL не сохранён, в git-историю не попал).
 
 ### Критерий 3 — connectedDebugAndroidTest: не выполнялся
