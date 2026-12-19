@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import ru.hdlabs.treex.domain.layout.TreeLayoutMode
 import ru.hdlabs.treex.sync.FamilyGitConfig
 
 private val Context.settingsStore by preferencesDataStore("treex-settings")
@@ -26,6 +27,8 @@ data class AppSettings(
     val userMiddleName: String = "",
     /** Пока true — не подтягивать древо из Git при пустой базе и при запуске (отладка с нуля). */
     val pauseGitAutoSync: Boolean = false,
+    /** Способ отрисовки древа: вертикальная схема или лучевая «крона». */
+    val treeLayoutMode: TreeLayoutMode = TreeLayoutMode.VERTICAL,
 ) {
     val gitConfigured: Boolean
         get() = githubToken.isNotBlank() && githubOwner.isNotBlank() && githubRepo.isNotBlank()
@@ -51,6 +54,7 @@ class SettingsRepository(private val context: Context) {
     private val userFirstNameKey = stringPreferencesKey("user_first_name")
     private val userMiddleNameKey = stringPreferencesKey("user_middle_name")
     private val pauseGitAutoSyncKey = booleanPreferencesKey("pause_git_auto_sync")
+    private val treeLayoutModeKey = stringPreferencesKey("tree_layout_mode")
 
     val settings: Flow<AppSettings> = context.settingsStore.data.map { prefs ->
         FamilyGitConfig.resolve(
@@ -68,6 +72,7 @@ class SettingsRepository(private val context: Context) {
                 userFirstName = prefs[userFirstNameKey].orEmpty(),
                 userMiddleName = prefs[userMiddleNameKey].orEmpty(),
                 pauseGitAutoSync = prefs[pauseGitAutoSyncKey] ?: false,
+                treeLayoutMode = parseLayoutMode(prefs[treeLayoutModeKey]),
             ),
         )
     }
@@ -88,6 +93,7 @@ class SettingsRepository(private val context: Context) {
                 userFirstName = prefs[userFirstNameKey].orEmpty(),
                 userMiddleName = prefs[userMiddleNameKey].orEmpty(),
                 pauseGitAutoSync = prefs[pauseGitAutoSyncKey] ?: false,
+                treeLayoutMode = parseLayoutMode(prefs[treeLayoutModeKey]),
             )
             val next = transform(current)
             prefs[tokenKey] = next.githubToken.trim()
@@ -103,6 +109,10 @@ class SettingsRepository(private val context: Context) {
             prefs[userFirstNameKey] = next.userFirstName.trim()
             prefs[userMiddleNameKey] = next.userMiddleName.trim()
             prefs[pauseGitAutoSyncKey] = next.pauseGitAutoSync
+            prefs[treeLayoutModeKey] = next.treeLayoutMode.name
         }
     }
+
+    private fun parseLayoutMode(raw: String?): TreeLayoutMode =
+        runCatching { TreeLayoutMode.valueOf(raw.orEmpty()) }.getOrDefault(TreeLayoutMode.VERTICAL)
 }

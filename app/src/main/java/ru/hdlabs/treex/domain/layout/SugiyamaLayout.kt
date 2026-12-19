@@ -7,6 +7,9 @@ import ru.hdlabs.treex.domain.graph.GenealogyGraph
  */
 object SugiyamaLayout {
 
+    /** Сколько карточек «без связей» помещать в один ряд зоны-резерва. */
+    private const val ORPHAN_ROW_SIZE = 5
+
     fun layout(graph: GenealogyGraph): TreeLayout {
         val levels = GenerationAssigner.assign(graph)
         val drafts = FamilyBlockBuilder.build(graph, levels)
@@ -224,7 +227,10 @@ object SugiyamaLayout {
         personPos: MutableMap<String, Pair<Float, Float>>,
         blockGeometries: Map<String, BlockGeom>,
     ) {
-        val byLevel = levels.keys.sorted().groupBy { levels[it] ?: 0 }
+        // Лица без каких-либо связей не смешиваются с поколенческими рядами:
+        // для них ниже отводится отдельная зона «без связей».
+        val orphans = levels.keys.filter { graph.allFamiliesFor(it).isEmpty() }.toSet()
+        val byLevel = levels.keys.filter { it !in orphans }.sorted().groupBy { levels[it] ?: 0 }
         byLevel.forEach { (level, ids) ->
             val topY = levelTopY(minLevel, level)
             var cursor = personPos.values.filter { it.second == topY }.maxOfOrNull { it.first + LayoutConfig.nodeWidth }
@@ -248,6 +254,29 @@ object SugiyamaLayout {
                 personPos[personId] = x to topY
                 cursor = maxOf(cursor, x + LayoutConfig.nodeWidth + LayoutConfig.blockGap)
             }
+        }
+        placeOrphanBand(minLevel, levels, personPos, orphans)
+    }
+
+    /** Зона «без связей»: ряды по [ORPHAN_ROW_SIZE] карточек под самой глубокой строкой поколений. */
+    private fun placeOrphanBand(
+        minLevel: Int,
+        levels: Map<String, Int>,
+        personPos: MutableMap<String, Pair<Float, Float>>,
+        orphans: Set<String>,
+    ) {
+        if (orphans.isEmpty()) return
+        val maxLevel = levels.values.maxOrNull() ?: minLevel
+        val topY = levelTopY(minLevel, maxLevel + 1)
+        val rowStep = LayoutConfig.nodeHeight + LayoutConfig.levelGap
+        val colStep = LayoutConfig.nodeWidth + LayoutConfig.blockGap * 2
+        val sorted = orphans.sorted()
+        sorted.forEachIndexed { index, personId ->
+            val row = index / ORPHAN_ROW_SIZE
+            val col = index % ORPHAN_ROW_SIZE
+            val rowCount = minOf(ORPHAN_ROW_SIZE, sorted.size - row * ORPHAN_ROW_SIZE)
+            val x = (col - (rowCount - 1) / 2f) * colStep
+            personPos[personId] = x to (topY + row * rowStep)
         }
     }
 
@@ -292,8 +321,8 @@ object SugiyamaLayout {
         if (nodes.isEmpty()) return Bounds(0f, 0f, 0f, 0f)
         var minX = Float.MAX_VALUE
         var minY = Float.MAX_VALUE
-        var maxX = Float.MIN_VALUE
-        var maxY = Float.MIN_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
         nodes.forEach { n ->
             minX = minOf(minX, n.x)
             minY = minOf(minY, n.y)

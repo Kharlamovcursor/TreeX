@@ -5,15 +5,17 @@ import ru.hdlabs.treex.domain.graph.GenealogyValidator
 import ru.hdlabs.treex.domain.graph.SaveBlockedException
 import ru.hdlabs.treex.domain.graph.ValidationIssue
 import ru.hdlabs.treex.domain.graph.ValidationMode
+import ru.hdlabs.treex.domain.layout.CrownLayout
 import ru.hdlabs.treex.domain.layout.LayoutValidator
 import ru.hdlabs.treex.domain.layout.SugiyamaLayout
+import ru.hdlabs.treex.domain.layout.TreeLayoutMode
 
 /** Builds [TreeUiState.Ready] from an in-memory graph (shared by [TreeViewModel] and unit tests). */
 object TreeReadyBuilder {
 
     private val graphValidator = GenealogyValidator()
 
-    fun build(graph: GenealogyGraph): TreeUiState.Ready {
+    fun build(graph: GenealogyGraph, mode: TreeLayoutMode = TreeLayoutMode.VERTICAL): TreeUiState.Ready {
         val graphResult = graphValidator.validate(graph, ValidationMode.Read)
         val blocking = graphResult.errors.filter {
             it !is ValidationIssue.DanglingChildRef && it !is ValidationIssue.DanglingPartnerRef &&
@@ -22,7 +24,10 @@ object TreeReadyBuilder {
         if (blocking.isNotEmpty()) {
             throw SaveBlockedException(blocking)
         }
-        val layout = SugiyamaLayout.layout(graph)
+        val layout = when (mode) {
+            TreeLayoutMode.VERTICAL -> SugiyamaLayout.layout(graph)
+            TreeLayoutMode.CROWN -> CrownLayout.layout(graph)
+        }
         val layoutResult = LayoutValidator.validate(layout, graph)
         if (layoutResult.errors.isNotEmpty()) {
             throw java.lang.IllegalStateException(
@@ -36,7 +41,7 @@ object TreeReadyBuilder {
         return TreeUiState.Ready(
             layout = layout,
             graph = graph,
-            openLinks = OpenLinkSlots.fromLayout(graph, layout),
+            openLinks = OpenLinkSlots.fromLayout(graph, layout, mode),
             error = warnText,
         )
     }

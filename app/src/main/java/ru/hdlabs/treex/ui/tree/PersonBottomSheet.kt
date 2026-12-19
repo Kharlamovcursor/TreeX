@@ -38,8 +38,12 @@ fun PersonBottomSheet(
                     person = person,
                     graph = graph,
                     onEdit = { onEditPerson(person.id) },
-                    onAddParent = {
-                        onNavigateAdd(person.id, if (person.gender.name == "FEMALE") "mother" else "father")
+                    onAddFather = {
+                        onNavigateAdd(person.id, "father")
+                        onDismiss()
+                    },
+                    onAddMother = {
+                        onNavigateAdd(person.id, "mother")
                         onDismiss()
                     },
                     onAddSpouse = {
@@ -54,16 +58,34 @@ fun PersonBottomSheet(
             }
             is BottomSheetState.AddRelative -> {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Добавить родственника", color = HdTextPrimary)
-                    Spacer(Modifier.height(8.dp))
-                    val role = when (sheet.kind) {
-                        RelativeKind.PARENT -> "father"
-                        RelativeKind.SPOUSE -> "spouse"
-                        RelativeKind.CHILD -> "child"
+                    val title = when (sheet.kind) {
+                        RelativeKind.PARENT -> "Кого добавить к этому человеку?"
+                        RelativeKind.SPOUSE -> "Добавить супруга"
+                        RelativeKind.CHILD -> "Добавить ребёнка"
                     }
-                    HdPrimaryButton("Создать через редактор") {
-                        onNavigateAdd(sheet.anchorPersonId, role)
-                        onDismiss()
+                    Text(title, color = HdTextPrimary)
+                    Spacer(Modifier.height(8.dp))
+                    when (sheet.kind) {
+                        // Явный выбор роли: раньше сюда всегда уходил "father",
+                        // и мать добавлялась как отец.
+                        RelativeKind.PARENT -> {
+                            HdPrimaryButton("Добавить отца") {
+                                onNavigateAdd(sheet.anchorPersonId, "father")
+                                onDismiss()
+                            }
+                            HdPrimaryButton("Добавить мать") {
+                                onNavigateAdd(sheet.anchorPersonId, "mother")
+                                onDismiss()
+                            }
+                        }
+                        RelativeKind.SPOUSE -> HdPrimaryButton("Создать через редактор") {
+                            onNavigateAdd(sheet.anchorPersonId, "spouse")
+                            onDismiss()
+                        }
+                        RelativeKind.CHILD -> HdPrimaryButton("Создать через редактор") {
+                            onNavigateAdd(sheet.anchorPersonId, "child")
+                            onDismiss()
+                        }
                     }
                     HdSecondaryButton("Отмена", onClick = onDismiss)
                 }
@@ -77,7 +99,8 @@ private fun PersonSheetContent(
     person: Person,
     graph: GenealogyGraph,
     onEdit: () -> Unit,
-    onAddParent: () -> Unit,
+    onAddFather: () -> Unit,
+    onAddMother: () -> Unit,
     onAddSpouse: () -> Unit,
     onAddChild: () -> Unit,
 ) {
@@ -90,7 +113,8 @@ private fun PersonSheetContent(
         Text("Супруги: ${graph.spousesOf(person.id).joinToString { it.fullName }}", color = HdTextSecondary)
         Text("Дети: ${graph.childrenOf(person.id).joinToString { it.fullName }}", color = HdTextSecondary)
         Spacer(Modifier.height(12.dp))
-        HdSecondaryButton("Добавить родителя", onClick = onAddParent)
+        HdSecondaryButton("Добавить отца", onClick = onAddFather)
+        HdSecondaryButton("Добавить мать", onClick = onAddMother)
         HdSecondaryButton("Добавить супруга", onClick = onAddSpouse)
         HdSecondaryButton("Добавить ребёнка", onClick = onAddChild)
         Spacer(Modifier.height(8.dp))

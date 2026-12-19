@@ -2,6 +2,7 @@ package ru.hdlabs.treex.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -119,6 +120,12 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
     var spouseRaw by rememberSaveable(personId) { mutableStateOf("") }
     var createdAt by rememberSaveable(personId) { mutableLongStateOf(System.currentTimeMillis()) }
     var status by rememberSaveable(personId) { mutableStateOf("Карточка сохранится сама через пару секунд после ввода") }
+    var statusError by rememberSaveable(personId) { mutableStateOf(false) }
+    fun reportError(message: String) {
+        status = message
+        statusError = true
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    }
     var shaped by rememberSaveable(personId) { mutableStateOf(false) }
     var baselineSpouseIds by rememberSaveable(personId) { mutableStateOf(listOf<String>()) }
     var baselineFatherId by rememberSaveable(personId) { mutableStateOf("") }
@@ -329,13 +336,15 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
         try {
             flush(snapshot = false)
             status = "Сохранено в приложении"
+            statusError = false
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            status = e.message ?: "Не удалось сохранить"
+            reportError(e.message ?: "Не удалось сохранить")
         }
     }
     DisposableEffect(personId) {
+        val appContext = app
         onDispose {
             val shotReady = buffer.ready
             val shotNamed = buffer.hasName
@@ -345,7 +354,11 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
                     try {
                         flush(snapshot = true)
                     } catch (_: CancellationException) {
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        val message = e.message ?: "Не удалось сохранить карточку"
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(appContext, message, Toast.LENGTH_LONG).show()
+                        }
                     }
                 }
             }
@@ -359,7 +372,7 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
                 photoFile = withContext(Dispatchers.IO) { PhotoStore.save(context, personId, uri) }
                 buffer.mark("photo")
             } catch (e: Exception) {
-                status = e.message ?: "Не удалось открыть фото"
+                reportError(e.message ?: "Не удалось открыть фото")
             }
         }
     }
@@ -379,7 +392,7 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     closing = false
-                    status = e.message ?: "Не удалось сохранить"
+                    reportError(e.message ?: "Не удалось сохранить")
                 }
             }
         }
@@ -527,7 +540,7 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
                 HdTextField(notes, { buffer.mark("notes"); notes = it }, "Заметка", singleLine = false)
             }
             Spacer(Modifier.height(12.dp))
-            Text(status, color = HdTextSecondary)
+            Text(status, color = if (statusError) HdDanger else HdTextSecondary)
             Text(
                 "На телефоне запись идёт через 1,5 секунды после паузы в наборе. В Git, если он настроен, версия уходит через 10 секунд тишины.",
                 color = HdTextSecondary,

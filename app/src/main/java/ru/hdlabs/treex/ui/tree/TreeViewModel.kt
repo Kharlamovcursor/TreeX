@@ -6,22 +6,49 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import ru.hdlabs.treex.data.TreeRepository
+import ru.hdlabs.treex.data.settings.SettingsRepository
 import ru.hdlabs.treex.domain.graph.SaveBlockedException
+import ru.hdlabs.treex.domain.layout.TreeLayoutMode
 import java.io.File
 
 class TreeViewModel(
     private val treeRepository: TreeRepository,
+    private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<TreeUiState>(TreeUiState.Loading)
     val state: StateFlow<TreeUiState> = _state.asStateFlow()
 
+    private val _layoutMode = MutableStateFlow(TreeLayoutMode.VERTICAL)
+    val layoutMode: StateFlow<TreeLayoutMode> = _layoutMode.asStateFlow()
+
     init {
         viewModelScope.launch {
             treeRepository.observe().collect { loadInternal(preserveTransform = true) }
+        }
+        viewModelScope.launch {
+            settingsRepository.settings
+                .map { it.treeLayoutMode }
+                .distinctUntilChanged()
+                .collect { mode ->
+                    if (mode != _layoutMode.value) {
+                        _layoutMode.value = mode
+                        loadInternal(preserveTransform = true)
+                    }
+                }
+        }
+    }
+
+    /** Переключает способ отрисовки и сохраняет выбор в настройках. */
+    fun setLayoutMode(mode: TreeLayoutMode) {
+        if (mode == _layoutMode.value) return
+        viewModelScope.launch {
+            settingsRepository.update { it.copy(treeLayoutMode = mode) }
         }
     }
 
@@ -39,7 +66,7 @@ class TreeViewModel(
             _state.value = TreeUiState.Loading
         }
         try {
-            val ready = TreeReadyBuilder.build(treeRepository.buildGraphSnapshot())
+            val ready = TreeReadyBuilder.build(treeRepository.buildGraphSnapshot(), _layoutMode.value)
             _state.value = ready.copy(
                 transform = if (preserveTransform && prevTransform != null) prevTransform else ready.transform,
             )

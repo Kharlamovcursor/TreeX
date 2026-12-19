@@ -31,6 +31,7 @@ import ru.hdlabs.treex.BuildConfig
 import ru.hdlabs.treex.TreeXApplication
 import ru.hdlabs.treex.diagnostic.AppEventLog
 import ru.hdlabs.treex.diagnostic.DiagnosticShare
+import ru.hdlabs.treex.domain.layout.TreeLayoutMode
 import ru.hdlabs.treex.navigation.Routes
 import ru.hdlabs.treex.ui.components.HdLabsBrandTitle
 import ru.hdlabs.treex.ui.components.HdPrimaryButton
@@ -45,6 +46,7 @@ fun TreeScreen(nav: NavHostController, highlight: String = "") {
     val app = context.applicationContext as TreeXApplication
     val viewModel: TreeViewModel = viewModel(factory = TreeViewModelFactory(app.container))
     val uiState by viewModel.state.collectAsStateWithLifecycle()
+    val layoutMode by viewModel.layoutMode.collectAsStateWithLifecycle()
 
     LaunchedEffect(highlight) {
         if (highlight.isNotBlank()) {
@@ -71,6 +73,18 @@ fun TreeScreen(nav: NavHostController, highlight: String = "") {
                 ) {
                     Text("Dump", color = HdOrange)
                 }
+            }
+            TextButton(
+                onClick = {
+                    viewModel.setLayoutMode(
+                        if (layoutMode == TreeLayoutMode.VERTICAL) TreeLayoutMode.CROWN else TreeLayoutMode.VERTICAL,
+                    )
+                },
+            ) {
+                Text(
+                    if (layoutMode == TreeLayoutMode.VERTICAL) "Крона" else "Схема",
+                    color = HdOrange,
+                )
             }
             TextButton(onClick = { viewModel.reload() }) {
                 Text("Обновить", color = HdOrange)

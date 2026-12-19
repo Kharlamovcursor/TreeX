@@ -12,15 +12,33 @@ import ru.hdlabs.treex.domain.capitalizePersonName
 import ru.hdlabs.treex.domain.mergePerson
 import ru.hdlabs.treex.domain.graph.ValidationIssue
 
+internal fun kinshipBlockCodeText(code: KinshipBlockCode): String = when (code) {
+    KinshipBlockCode.AMBIGUOUS_FAMILY -> "Не удалось однозначно определить семью для этой связи"
+    KinshipBlockCode.DUPLICATE_FAMILY -> "Такая семья уже есть в древе"
+    KinshipBlockCode.SLOT_OCCUPIED -> "Это место в древе уже занято"
+    KinshipBlockCode.ALREADY_HAS_PARENTS -> "У этого человека уже есть родители"
+    KinshipBlockCode.PERSON_NOT_FOUND -> "Человек не найден в древе"
+    KinshipBlockCode.NO_PARENT_FAMILY -> "Не нашлась семья, к которой можно добавить брата или сестру"
+    KinshipBlockCode.AMBIGUOUS_PARENT_FAMILY -> "Слишком много семей подходят для брата или сестры"
+    KinshipBlockCode.EMPTY_PARENTS -> "Не удалось определить родителей"
+}
+
+internal fun validationIssueText(issue: ValidationIssue): String = when (issue) {
+    is ValidationIssue.DuplicatePersonId -> "В древе уже есть человек с таким идентификатором"
+    is ValidationIssue.DanglingChildRef -> "Ссылка на несуществующего ребёнка в семье"
+    is ValidationIssue.DanglingPartnerRef -> "Ссылка на несуществующего супруга в семье"
+    is ValidationIssue.ChildInMultipleFamilies -> "Ребёнок состоит в нескольких семьях"
+    is ValidationIssue.SelfAsParent -> "Человек не может быть сам себе родителем"
+    is ValidationIssue.CycleDetected -> "Такая связь замыкает круг в древе"
+    is ValidationIssue.DuplicateChildInFamily -> "Ребёнок уже есть в этой семье"
+    is ValidationIssue.PartnerAppearsTwiceInFamily -> "Супруги встречаются в семье дважды"
+}
+
 internal fun KinshipWriteResult.requireSuccess() {
     when (this) {
         is KinshipWriteResult.Success -> Unit
-        is KinshipWriteResult.BlockedReason -> error(code.name)
-        is KinshipWriteResult.Blocked -> {
-            val cycle = errors.filterIsInstance<ValidationIssue.CycleDetected>().firstOrNull()
-            if (cycle != null) error("Такая связь замыкает круг в древе")
-            error(errors.joinToString { it.javaClass.simpleName })
-        }
+        is KinshipWriteResult.BlockedReason -> error(kinshipBlockCodeText(code))
+        is KinshipWriteResult.Blocked -> error(errors.joinToString("; ") { validationIssueText(it) })
     }
 }
 

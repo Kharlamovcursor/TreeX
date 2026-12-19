@@ -14,7 +14,7 @@ import ru.hdlabs.treex.domain.graph.Person
 class SugiyamaLayoutTest {
 
     @Test
-    fun mapperGraphWithoutChildRows_allGenerationLevelZero_flatBoundsHeight() {
+    fun mapperGraphWithoutChildRows_familyRowsFlatOrphansInReserveZone() {
         val people = (1..10).map { i ->
             PersonEntity(id = "p$i", gender = if (i % 2 == 0) "f" else "m", firstName = "P$i")
         } + (1..5).map { i ->
@@ -26,7 +26,13 @@ class SugiyamaLayoutTest {
         val graph = GenealogyGraphMapper.fromFamilies(people, families, emptyList())
         val layout = SugiyamaLayout.layout(graph)
         assertTrue(layout.nodes.all { it.generationLevel == 0 })
-        assertEquals(LayoutConfig.nodeHeight, layout.bounds.maxY - layout.bounds.minY, 0.01f)
+        // Ряды семей (без детей) остаются плоскими: все связанные лица на одной Y.
+        val linked = layout.nodes.filter { it.personId.startsWith("p") }
+        assertEquals(1, linked.map { it.y }.distinct().size)
+        // Лица без связей вынесены в зону «без связей» под основным древом.
+        val orphans = layout.nodes.filter { it.personId.startsWith("c") }
+        val bandY = LayoutConfig.nodeHeight + LayoutConfig.levelGap
+        assertTrue(orphans.all { it.y >= bandY })
         assertEquals(5, layout.edges.count { it.type == EdgeType.SPOUSE })
         assertEquals(0, layout.edges.count { it.type == EdgeType.PARENT_CHILD })
     }

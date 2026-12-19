@@ -10,7 +10,7 @@ class TreeViewModelFactory(
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(TreeViewModel::class.java)) {
-            return TreeViewModel(container.treeRepository) as T
+            return TreeViewModel(container.treeRepository, container.settingsRepository) as T
         }
         throw IllegalArgumentException("Unknown ViewModel ${modelClass.name}")
     }
