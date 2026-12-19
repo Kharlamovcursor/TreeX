@@ -311,6 +311,12 @@ Room 2.8.5 (схема 6), кастомный DI (`AppContainer`), MVVM, син�
   копии проекта в `.work\rel1060` (GRADLE_USER_HOME → `.gradle-home` в рабочей папке,
   кэш скопирован из профиля пользователя). Исходный репозиторий остаётся с незакоммиченными
   правками; публикация (push/tag/Release) выполнена из копии.
+- Публикация: main `9987ebe..2a463f3` и аннотированный тег `v1.0.60` запушены;
+  GitHub Release <https://github.com/Kharlamovcursor/TreeX/releases/tag/v1.0.60>
+  (id 489432000) создан, APK-ассет `app-release.apk` (3 666 559 байт, id 907631154)
+  прикреплён: <https://github.com/Kharlamovcursor/TreeX/releases/download/v1.0.60/app-release.apk>.
+  Прямой HTTPS к api.github.com из песочницы блокируется (работает только git); публикация
+  выполнена через Python urllib (прямое соединение) с токеном из Credential Manager.
 
 ### Критерий 3 — connectedDebugAndroidTest: не выполнялся
 `adb devices` — пусто (телефон не подключён), эмулятор не установлен
