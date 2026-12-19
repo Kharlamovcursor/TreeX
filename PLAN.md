@@ -211,8 +211,19 @@ Room 2.8.5 (схема 6), кастомный DI (`AppContainer`), MVVM, син�
   - debug APK: `D:\AI\Workspaces\TreeX\app\build\outputs\apk\debug\app-debug.apk` (61.6 МБ);
   - release APK: `D:\AI\Workspaces\TreeX\app\build\outputs\apk\release\app-release.apk` (3.6 МБ),
     подписан (CN=HDLabs TreeX), `aapt dump badging`: `versionCode='10057' versionName='1.0.57'`.
-- **Релиз 1.0.57:** версия поднята (10057 / 1.0.57), коммит + тег `v1.0.57`, push в
-  `github.com/Kharlamovcursor/TreeX` (см. ниже результат push).
+- **Релиз 1.0.57:** версия поднята (10057 / 1.0.57), коммит `57a3e56`, аннотированный тег `v1.0.57` создан локально.
+- **Критерий 4 — push в GitHub: ВЫПОЛНИТЬ НЕ УДАЛОСЬ (403).**
+  - Сеть до GitHub есть (HEAD https://github.com → 200, напрямую и через прокси 127.0.0.1:10999).
+  - В Git Credential Manager нет сохранённых учётных данных (`cmdkey /list:git:https://github.com` → NONE),
+    gh CLI не установлен; интерактивный промпт GCM висит без ответа (первый push завис → убит).
+  - Единственный PAT (`github.family.token` в `local.properties`) даёт **read-only** доступ к TreeX:
+    `GET /repos/Kharlamovcursor/TreeX` → 200, но `git push` → **403 "Permission to
+    Kharlamovcursor/TreeX.git denied to Kharlamovcursor"** (token выдавался только на репозиторий `FamilyTree`).
+  - **Что нужно от владельца (одно из):** (а) выдать этому PAT (или новому fine-grained) право Contents
+    Read+Write на репозиторий `TreeX`, затем `git push origin main && git push origin v1.0.57`;
+    (б) войти в Git Credential Manager (`git credential-manager github login` или любой `git push`
+    с интерактивным окном); (в) установить gh CLI и `gh auth login`.
+  - Коммит и тег сохранены локально — после появления прав достаточно выполнить два push.
 
 ### Критерий 3 — connectedDebugAndroidTest: не выполнялся
 `adb devices` — пусто (телефон не подключён), эмулятор не установлен
