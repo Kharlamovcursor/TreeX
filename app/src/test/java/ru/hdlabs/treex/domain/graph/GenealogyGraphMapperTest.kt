@@ -24,6 +24,21 @@ class GenealogyGraphMapperTest {
     }
 
     @Test
+    fun fromFamilies_parentChildRoundTrip_A_B_C() {
+        val people = listOf(
+            PersonEntity(id = "A", gender = "m", firstName = "A"),
+            PersonEntity(id = "B", gender = "f", firstName = "B"),
+            PersonEntity(id = "C", gender = "m", firstName = "C"),
+        )
+        val families = listOf(FamilyEntity("fam-ab", "A", "B"))
+        val links = listOf(FamilyChildEntity("fam-ab", "C", 0))
+        val graph = GenealogyGraphMapper.fromFamilies(people, families, links)
+        assertEquals(setOf("A", "B"), graph.parentsOf("C").map { it.id }.toSet())
+        assertEquals(listOf("C"), graph.childrenOf("A").map { it.id })
+        assertEquals(listOf("C"), graph.childrenOf("B").map { it.id })
+    }
+
+    @Test
     fun unionWithChildMapsToFamily() {
         val people = listOf(
             PersonEntity(id = "f", gender = "m", firstName = "Dad"),

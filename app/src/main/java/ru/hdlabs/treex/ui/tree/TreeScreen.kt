@@ -103,8 +103,9 @@ fun TreeScreen(nav: NavHostController, highlight: String = "") {
                     val viewW = with(density) { maxWidth.toPx() }
                     val viewH = with(density) { maxHeight.toPx() }
                     val fitPaddingPx = with(density) { 40.dp.toPx() }
+                    val layoutUnitToPx = density.density
                     LaunchedEffect(viewW, viewH, fitPaddingPx) {
-                        viewModel.clampTransformToViewport(viewW, viewH, fitPaddingPx)
+                        viewModel.clampTransformToViewport(viewW, viewH, fitPaddingPx, layoutUnitToPx)
                     }
                     Box(Modifier.fillMaxSize()) {
                         if (state.error != null) {
@@ -122,12 +123,12 @@ fun TreeScreen(nav: NavHostController, highlight: String = "") {
                             onPersonClick = viewModel::onPersonClick,
                             onSlotClick = viewModel::onSlotClick,
                             onTransform = { scale, ox, oy, w, h ->
-                                viewModel.onTransform(scale, ox, oy, w, h, fitPaddingPx)
+                                viewModel.onTransform(scale, ox, oy, w, h, fitPaddingPx, layoutUnitToPx)
                             },
                             paddingPx = fitPaddingPx,
                         )
                         TextButton(
-                            onClick = { viewModel.fitToScreen(viewW, viewH, fitPaddingPx) },
+                            onClick = { viewModel.fitToScreen(viewW, viewH, fitPaddingPx, layoutUnitToPx) },
                             modifier = Modifier.align(Alignment.TopEnd),
                         ) {
                             Text("Всё древо", color = HdOrange)

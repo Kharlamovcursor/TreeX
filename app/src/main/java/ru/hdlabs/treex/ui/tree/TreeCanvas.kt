@@ -16,8 +16,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.dp
 import ru.hdlabs.treex.domain.layout.EdgeType
+import ru.hdlabs.treex.domain.layout.LayoutConfig
+import ru.hdlabs.treex.ui.tree.TreeLayoutCoordinates.layoutDp
 import ru.hdlabs.treex.ui.tree.TreeUiState.Ready
 import kotlin.math.roundToInt
 
@@ -42,15 +43,16 @@ fun TreeCanvas(
             viewWidth = viewW,
             viewHeight = viewH,
             paddingPx = paddingPx,
+            layoutUnitToPx = density.density,
             onTransformCommitted = { t ->
                 onTransform(t.scale, t.offsetX, t.offsetY, viewW, viewH)
             },
             onViewportTap = { viewportPoint, transform ->
-                TreeLayoutHitTest.hitOpenLinkSlot(viewportPoint, transform, state.openLinks)?.let {
+                TreeLayoutHitTest.hitOpenLinkSlot(viewportPoint, transform, state.openLinks, density)?.let {
                     onSlotClick(it)
                     return@TreeTransformLayer
                 }
-                TreeLayoutHitTest.hitPersonId(viewportPoint, transform, state.layout.nodes)?.let {
+                TreeLayoutHitTest.hitPersonId(viewportPoint, transform, state.layout.nodes, density)?.let {
                     onPersonClick(it)
                 }
             },
@@ -73,22 +75,24 @@ private fun TreeLayoutContent(
     blockMap: Map<String, ru.hdlabs.treex.domain.layout.FamilyBlock>,
     density: androidx.compose.ui.unit.Density,
 ) {
+    fun layoutPx(value: Float): Float = with(density) { layoutDp(value).toPx() }
+
     Canvas(Modifier.fillMaxSize()) {
         state.layout.familyBlocks.forEach { block ->
             drawCircle(
                 color = androidx.compose.ui.graphics.Color(0xFF6B8CAE),
-                radius = 6f,
-                center = Offset(block.centerX, block.bottomY),
+                radius = layoutPx(6f),
+                center = Offset(layoutPx(block.centerX), layoutPx(block.bottomY)),
             )
         }
         state.layout.edges.forEach { edge ->
             val points = EdgePainter.pointsForEdge(edge, nodeMap, blockMap)
             if (points.size < 2) return@forEach
             val path = Path()
-            path.moveTo(points[0].x, points[0].y)
-            points.drop(1).forEach { p -> path.lineTo(p.x, p.y) }
+            path.moveTo(layoutPx(points[0].x), layoutPx(points[0].y))
+            points.drop(1).forEach { p -> path.lineTo(layoutPx(p.x), layoutPx(p.y)) }
             val dash = if (edge.type == EdgeType.LEGACY_PARENT_CHILD) {
-                PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
+                PathEffect.dashPathEffect(floatArrayOf(layoutPx(12f), layoutPx(10f)))
             } else {
                 null
             }
@@ -96,7 +100,7 @@ private fun TreeLayoutContent(
                 path,
                 color = androidx.compose.ui.graphics.Color(0xFF8FAFC8),
                 style = Stroke(
-                    width = 2f,
+                    width = layoutPx(LayoutConfig.edgeStrokeWidth),
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
                     pathEffect = dash,
@@ -106,26 +110,32 @@ private fun TreeLayoutContent(
     }
     state.layout.nodes.forEach { node ->
         val person = state.graph.person(node.personId) ?: return@forEach
+        val cardW = node.width.takeIf { it > 1f } ?: LayoutConfig.nodeWidth
+        val cardH = node.height.takeIf { it > 1f } ?: LayoutConfig.nodeHeight
         PersonCard(
             person = person,
             selected = state.selectedPersonId == node.personId,
             modifier = Modifier
-                .offset { IntOffset(node.x.roundToInt(), node.y.roundToInt()) }
-                .size(
-                    with(density) { node.width.toDp() },
-                    with(density) { node.height.toDp() },
-                ),
+                .offset {
+                    IntOffset(
+                        layoutPx(node.x).roundToInt(),
+                        layoutPx(node.y).roundToInt(),
+                    )
+                }
+                .size(layoutDp(cardW), layoutDp(cardH)),
         )
     }
     state.openLinks.forEach { slot ->
         OpenLinkSlot(
             slot = slot,
             modifier = Modifier
-                .offset { IntOffset(slot.x.roundToInt(), slot.y.roundToInt()) }
-                .size(
-                    with(density) { slot.width.toDp() },
-                    with(density) { slot.height.toDp() },
-                ),
+                .offset {
+                    IntOffset(
+                        layoutPx(slot.x).roundToInt(),
+                        layoutPx(slot.y).roundToInt(),
+                    )
+                }
+                .size(layoutDp(slot.width), layoutDp(slot.height)),
         )
     }
 }

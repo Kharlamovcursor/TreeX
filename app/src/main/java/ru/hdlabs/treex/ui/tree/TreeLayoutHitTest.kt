@@ -1,11 +1,14 @@
 package ru.hdlabs.treex.ui.tree
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Density
 import ru.hdlabs.treex.domain.layout.LayoutNode
+import ru.hdlabs.treex.ui.tree.TreeLayoutCoordinates.layoutDp
 
 object TreeLayoutHitTest {
 
-    fun layoutPointFromViewport(viewportPoint: Offset, transform: CanvasTransform): Offset =
+    /** Viewport px → content px (same space as [TreeCanvas] offsets before [graphicsLayer] scale). */
+    fun contentPxFromViewport(viewportPoint: Offset, transform: CanvasTransform): Offset =
         Offset(
             (viewportPoint.x - transform.offsetX) / transform.scale,
             (viewportPoint.y - transform.offsetY) / transform.scale,
@@ -15,10 +18,15 @@ object TreeLayoutHitTest {
         viewportPoint: Offset,
         transform: CanvasTransform,
         nodes: List<LayoutNode>,
+        density: Density,
     ): String? {
-        val p = layoutPointFromViewport(viewportPoint, transform)
+        val p = contentPxFromViewport(viewportPoint, transform)
         return nodes.firstOrNull { node ->
-            p.x in node.x..(node.x + node.width) && p.y in node.y..(node.y + node.height)
+            val left = with(density) { layoutDp(node.x).toPx() }
+            val top = with(density) { layoutDp(node.y).toPx() }
+            val right = with(density) { layoutDp(node.x + node.width).toPx() }
+            val bottom = with(density) { layoutDp(node.y + node.height).toPx() }
+            p.x in left..right && p.y in top..bottom
         }?.personId
     }
 
@@ -26,10 +34,15 @@ object TreeLayoutHitTest {
         viewportPoint: Offset,
         transform: CanvasTransform,
         slots: List<OpenLinkSlotState>,
+        density: Density,
     ): OpenLinkSlotState? {
-        val p = layoutPointFromViewport(viewportPoint, transform)
+        val p = contentPxFromViewport(viewportPoint, transform)
         return slots.firstOrNull { slot ->
-            p.x in slot.x..(slot.x + slot.width) && p.y in slot.y..(slot.y + slot.height)
+            val left = with(density) { layoutDp(slot.x).toPx() }
+            val top = with(density) { layoutDp(slot.y).toPx() }
+            val right = with(density) { layoutDp(slot.x + slot.width).toPx() }
+            val bottom = with(density) { layoutDp(slot.y + slot.height).toPx() }
+            p.x in left..right && p.y in top..bottom
         }
     }
 }

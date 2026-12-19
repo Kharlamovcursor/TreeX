@@ -31,6 +31,7 @@ fun TreeTransformLayer(
     viewWidth: Float,
     viewHeight: Float,
     paddingPx: Float,
+    layoutUnitToPx: Float,
     onTransformCommitted: (CanvasTransform) -> Unit,
     onViewportTap: (Offset, CanvasTransform) -> Unit,
     modifier: Modifier = Modifier,
@@ -106,7 +107,7 @@ fun TreeTransformLayer(
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(contentBounds, viewWidth, viewHeight, paddingPx) {
+                .pointerInput(contentBounds, viewWidth, viewHeight, paddingPx, layoutUnitToPx) {
                     while (true) {
                         var workingScale = gestureSnapshot.scale
                         var workingOx = gestureSnapshot.ox
@@ -126,6 +127,7 @@ fun TreeTransformLayer(
                                 viewWidth,
                                 viewHeight,
                                 paddingPx,
+                                layoutUnitToPx,
                             )
                             workingScale = next.scale
                             workingOx = next.offsetX

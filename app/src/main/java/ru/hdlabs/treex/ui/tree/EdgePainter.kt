@@ -32,17 +32,19 @@ object EdgePainter {
     }
 
     fun pointsForEdge(edge: LayoutEdge, nodes: Map<String, LayoutNode>, blocks: Map<String, FamilyBlock>): List<PointF> {
-        if (edge.points.size >= 2) return edge.points
-        return when (edge.type) {
+        when (edge.type) {
             EdgeType.SPOUSE -> {
+                if (edge.points.size >= 2) return edge.points
                 val a = edge.fromPersonId?.let { nodes[it] } ?: return emptyList()
                 val b = edge.toPersonId?.let { nodes[it] } ?: return emptyList()
-                spousePoints(a, b)
+                return spousePoints(a, b)
             }
             EdgeType.PARENT_CHILD, EdgeType.LEGACY_PARENT_CHILD -> {
                 val fam = edge.fromFamilyId?.let { blocks[it] } ?: return emptyList()
                 val child = edge.toPersonId?.let { nodes[it] } ?: return emptyList()
-                parentChildPoints(fam, child)
+                val step = parentChildPoints(fam, child)
+                if (edge.points.size >= 4) return edge.points
+                return step
             }
         }
     }

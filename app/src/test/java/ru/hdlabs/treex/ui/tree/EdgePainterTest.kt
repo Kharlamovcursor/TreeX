@@ -6,7 +6,9 @@ import org.junit.Test
 import ru.hdlabs.treex.domain.layout.EdgeType
 import ru.hdlabs.treex.domain.layout.FamilyBlock
 import ru.hdlabs.treex.domain.layout.LayoutConfig
+import ru.hdlabs.treex.domain.layout.LayoutEdge
 import ru.hdlabs.treex.domain.layout.LayoutNode
+import ru.hdlabs.treex.domain.layout.PointF
 
 class EdgePainterTest {
 
@@ -36,5 +38,47 @@ class EdgePainterTest {
     @Test
     fun legacyTypeDetected() {
         assertTrue(EdgePainter.isLegacy(EdgeType.LEGACY_PARENT_CHILD))
+    }
+
+    @Test
+    fun parentChildStaleShortCacheIsRecomputed() {
+        val fam = FamilyBlock("f", "a", "b", 100f, 0f, 80f, 0)
+        val child = LayoutNode("c", 50f, 200f, LayoutConfig.nodeWidth, LayoutConfig.nodeHeight, 1)
+        val nodes = mapOf("c" to child)
+        val blocks = mapOf("f" to fam)
+        val stale = listOf(PointF(-999f, -999f), PointF(-888f, -888f))
+        val edge = LayoutEdge(EdgeType.PARENT_CHILD, "f", null, "c", stale)
+        val pts = EdgePainter.pointsForEdge(edge, nodes, blocks)
+        assertTrue(pts.size >= 3)
+        assertTrue(pts.none { it.x < -100f })
+        val fresh = EdgePainter.parentChildPoints(fam, child)
+        assertEquals(fresh.size, pts.size)
+        for (i in fresh.indices) {
+            assertEquals(fresh[i].x, pts[i].x, 0.01f)
+            assertEquals(fresh[i].y, pts[i].y, 0.01f)
+        }
+    }
+
+    @Test
+    fun parentChildFullCacheIsKept() {
+        val fam = FamilyBlock("f", "a", "b", 100f, 0f, 80f, 0)
+        val child = LayoutNode("c", 50f, 200f, LayoutConfig.nodeWidth, LayoutConfig.nodeHeight, 1)
+        val nodes = mapOf("c" to child)
+        val blocks = mapOf("f" to fam)
+        val cached = listOf(PointF(1f, 2f), PointF(3f, 4f), PointF(5f, 6f), PointF(7f, 8f))
+        val edge = LayoutEdge(EdgeType.PARENT_CHILD, "f", null, "c", cached)
+        val pts = EdgePainter.pointsForEdge(edge, nodes, blocks)
+        assertEquals(cached, pts)
+    }
+
+    @Test
+    fun spouseShortCacheIsRecomputedFromNodes() {
+        val a = LayoutNode("a", 0f, 10f, 180f, 80f, 0)
+        val b = LayoutNode("b", 200f, 10f, 180f, 80f, 0)
+        val nodes = mapOf("a" to a, "b" to b)
+        val stale = listOf(PointF(-999f, -999f))
+        val edge = LayoutEdge(EdgeType.SPOUSE, null, "a", "b", stale)
+        val pts = EdgePainter.pointsForEdge(edge, nodes, emptyMap())
+        assertEquals(EdgePainter.spousePoints(a, b), pts)
     }
 }

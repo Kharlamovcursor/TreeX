@@ -3,12 +3,33 @@ package ru.hdlabs.treex.domain.layout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import ru.hdlabs.treex.data.local.FamilyEntity
+import ru.hdlabs.treex.data.local.PersonEntity
 import ru.hdlabs.treex.domain.graph.Family
 import ru.hdlabs.treex.domain.graph.GenealogyGraph
+import ru.hdlabs.treex.domain.graph.GenealogyGraphMapper
 import ru.hdlabs.treex.domain.graph.Gender
 import ru.hdlabs.treex.domain.graph.Person
 
 class SugiyamaLayoutTest {
+
+    @Test
+    fun mapperGraphWithoutChildRows_allGenerationLevelZero_flatBoundsHeight() {
+        val people = (1..10).map { i ->
+            PersonEntity(id = "p$i", gender = if (i % 2 == 0) "f" else "m", firstName = "P$i")
+        } + (1..5).map { i ->
+            PersonEntity(id = "c$i", gender = "m", firstName = "C$i")
+        }
+        val families = (1..5).map { i ->
+            FamilyEntity("f$i", "p${i * 2 - 1}", "p${i * 2}")
+        }
+        val graph = GenealogyGraphMapper.fromFamilies(people, families, emptyList())
+        val layout = SugiyamaLayout.layout(graph)
+        assertTrue(layout.nodes.all { it.generationLevel == 0 })
+        assertEquals(LayoutConfig.nodeHeight, layout.bounds.maxY - layout.bounds.minY, 0.01f)
+        assertEquals(5, layout.edges.count { it.type == EdgeType.SPOUSE })
+        assertEquals(0, layout.edges.count { it.type == EdgeType.PARENT_CHILD })
+    }
 
     @Test
     fun threeGenerationsChildrenBelowParents() {

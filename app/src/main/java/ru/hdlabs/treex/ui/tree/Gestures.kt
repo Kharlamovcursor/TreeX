@@ -12,22 +12,23 @@ object Gestures {
         viewWidth: Float,
         viewHeight: Float,
         margin: Float = 48f,
+        layoutUnitToPx: Float = 1f,
     ): CanvasTransform {
         val scale = transform.scale.coerceIn(MIN_SCALE, MAX_SCALE)
-        val contentW = (contentBounds.maxX - contentBounds.minX) * scale
-        val contentH = (contentBounds.maxY - contentBounds.minY) * scale
+        val contentW = (contentBounds.maxX - contentBounds.minX) * layoutUnitToPx * scale
+        val contentH = (contentBounds.maxY - contentBounds.minY) * layoutUnitToPx * scale
         val minOffsetX = if (contentW <= viewWidth) {
-            (viewWidth - contentW) / 2f - contentBounds.minX * scale
+            (viewWidth - contentW) / 2f - contentBounds.minX * layoutUnitToPx * scale
         } else {
-            viewWidth - contentW - margin - contentBounds.minX * scale
+            viewWidth - contentW - margin - contentBounds.minX * layoutUnitToPx * scale
         }
-        val maxOffsetX = if (contentW <= viewWidth) minOffsetX else margin - contentBounds.minX * scale
+        val maxOffsetX = if (contentW <= viewWidth) minOffsetX else margin - contentBounds.minX * layoutUnitToPx * scale
         val minOffsetY = if (contentH <= viewHeight) {
-            (viewHeight - contentH) / 2f - contentBounds.minY * scale
+            (viewHeight - contentH) / 2f - contentBounds.minY * layoutUnitToPx * scale
         } else {
-            viewHeight - contentH - margin - contentBounds.minY * scale
+            viewHeight - contentH - margin - contentBounds.minY * layoutUnitToPx * scale
         }
-        val maxOffsetY = if (contentH <= viewHeight) minOffsetY else margin - contentBounds.minY * scale
+        val maxOffsetY = if (contentH <= viewHeight) minOffsetY else margin - contentBounds.minY * layoutUnitToPx * scale
         return transform.copy(
             scale = scale,
             offsetX = transform.offsetX.coerceIn(minOf(minOffsetX, maxOffsetX), maxOf(minOffsetX, maxOffsetX)),
@@ -40,15 +41,16 @@ object Gestures {
         viewWidth: Float,
         viewHeight: Float,
         paddingPx: Float = 48f,
+        layoutUnitToPx: Float = 1f,
     ): CanvasTransform {
         if (viewWidth <= 1f || viewHeight <= 1f) return CanvasTransform()
         val innerW = (viewWidth - paddingPx * 2f).coerceAtLeast(1f)
         val innerH = (viewHeight - paddingPx * 2f).coerceAtLeast(1f)
-        val w = contentBounds.maxX - contentBounds.minX
-        val h = contentBounds.maxY - contentBounds.minY
+        val w = (contentBounds.maxX - contentBounds.minX) * layoutUnitToPx
+        val h = (contentBounds.maxY - contentBounds.minY) * layoutUnitToPx
         if (w <= 1f || h <= 1f) return CanvasTransform()
-        val centerX = (contentBounds.minX + contentBounds.maxX) / 2f
-        val centerY = (contentBounds.minY + contentBounds.maxY) / 2f
+        val centerX = (contentBounds.minX + contentBounds.maxX) / 2f * layoutUnitToPx
+        val centerY = (contentBounds.minY + contentBounds.maxY) / 2f * layoutUnitToPx
         val scale = minOf(innerW / w, innerH / h, MAX_SCALE).coerceAtLeast(MIN_SCALE)
         val offsetX = viewWidth / 2f - centerX * scale
         val offsetY = viewHeight / 2f - centerY * scale
@@ -58,6 +60,7 @@ object Gestures {
             viewWidth,
             viewHeight,
             margin = paddingPx,
+            layoutUnitToPx = layoutUnitToPx,
         )
     }
 }

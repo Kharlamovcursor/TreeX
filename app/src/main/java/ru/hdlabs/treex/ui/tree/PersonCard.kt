@@ -45,9 +45,10 @@ fun PersonCard(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(Icons.Filled.Person, contentDescription = null, tint = HdTextSecondary)
+            val displayName = person.fullName.trim().ifBlank { "Без имени" }
             Text(
-                person.fullName,
-                color = HdTextPrimary,
+                displayName,
+                color = if (person.fullName.isBlank()) HdTextSecondary else HdTextPrimary,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center,

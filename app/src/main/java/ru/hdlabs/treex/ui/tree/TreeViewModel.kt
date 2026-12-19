@@ -81,6 +81,7 @@ class TreeViewModel(
         viewW: Float,
         viewH: Float,
         paddingPx: Float = 48f,
+        layoutUnitToPx: Float = 1f,
     ) {
         updateReady { ready ->
             val t = Gestures.clampTransform(
@@ -89,13 +90,14 @@ class TreeViewModel(
                 viewW,
                 viewH,
                 paddingPx,
+                layoutUnitToPx,
             )
             ready.copy(transform = t)
         }
     }
 
     /** Keeps pan/zoom valid after rotation or window inset change (transform scale preserved). */
-    fun clampTransformToViewport(viewW: Float, viewH: Float, paddingPx: Float) {
+    fun clampTransformToViewport(viewW: Float, viewH: Float, paddingPx: Float, layoutUnitToPx: Float) {
         updateReady { ready ->
             ready.copy(
                 transform = Gestures.clampTransform(
@@ -104,14 +106,23 @@ class TreeViewModel(
                     viewW,
                     viewH,
                     paddingPx,
+                    layoutUnitToPx,
                 ),
             )
         }
     }
 
-    fun fitToScreen(viewW: Float, viewH: Float, paddingPx: Float = 48f) {
+    fun fitToScreen(viewW: Float, viewH: Float, paddingPx: Float = 48f, layoutUnitToPx: Float = 1f) {
         updateReady { ready ->
-            ready.copy(transform = Gestures.fitToScreen(ready.layout.bounds, viewW, viewH, paddingPx))
+            ready.copy(
+                transform = Gestures.fitToScreen(
+                    ready.layout.bounds,
+                    viewW,
+                    viewH,
+                    paddingPx,
+                    layoutUnitToPx,
+                ),
+            )
         }
     }
 
