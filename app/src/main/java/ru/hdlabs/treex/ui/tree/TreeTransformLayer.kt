@@ -3,6 +3,7 @@ package ru.hdlabs.treex.ui.tree
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,10 +17,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import ru.hdlabs.treex.domain.layout.Bounds
-import kotlin.math.abs
 
 /**
  * Pan/zoom on a full-screen gesture layer above content so [PersonCard] does not steal pointers.
@@ -34,6 +35,7 @@ fun TreeTransformLayer(
     layoutUnitToPx: Float,
     onTransformCommitted: (CanvasTransform) -> Unit,
     onViewportTap: (Offset, CanvasTransform) -> Unit,
+    onViewportLongPress: (Offset, CanvasTransform) -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -96,6 +98,9 @@ fun TreeTransformLayer(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    // Hit-testing converts viewport -> content as (p - offset) / scale,
+                    // which assumes the scale origin is the top-left corner, not the center.
+                    transformOrigin = TransformOrigin(0f, 0f)
                     translationX = displayOx
                     translationY = displayOy
                     scaleX = displayScale
@@ -107,17 +112,36 @@ fun TreeTransformLayer(
         Box(
             Modifier
                 .fillMaxSize()
+                // Tap / long-press detector. detectTransformGestures only invokes its callback
+                // after touch slop is exceeded, so a pure tap never reached onViewportTap through
+                // it; taps are detected here instead.
+                .pointerInput(contentBounds, viewWidth, viewHeight, paddingPx, layoutUnitToPx) {
+                    // Без цикла детектор завершается после первого жеста, и любая
+                    // последующая тап/долгое нажатие на канвасе перестаёт работать.
+                    while (true) {
+                        detectTapGestures(
+                            onTap = { pos ->
+                                onViewportTap(
+                                    pos,
+                                    CanvasTransform(displayScale, displayOx, displayOy),
+                                )
+                            },
+                            onLongPress = { pos ->
+                                onViewportLongPress(
+                                    pos,
+                                    CanvasTransform(displayScale, displayOx, displayOy),
+                                )
+                            },
+                        )
+                    }
+                }
                 .pointerInput(contentBounds, viewWidth, viewHeight, paddingPx, layoutUnitToPx) {
                     while (true) {
                         var workingScale = gestureSnapshot.scale
                         var workingOx = gestureSnapshot.ox
                         var workingOy = gestureSnapshot.oy
-                        var moved = false
-                        var tapAt = Offset.Zero
-                        detectTransformGestures { centroid, pan, zoom, _ ->
+                        detectTransformGestures { _, pan, zoom, _ ->
                             if (!isGesturing) isGesturing = true
-                            if (tapAt == Offset.Zero) tapAt = centroid
-                            if (pan.getDistance() > 3f || abs(zoom - 1f) > 0.01f) moved = true
                             workingScale = (workingScale * zoom).coerceIn(Gestures.MIN_SCALE, Gestures.MAX_SCALE)
                             workingOx += pan.x
                             workingOy += pan.y
@@ -140,12 +164,6 @@ fun TreeTransformLayer(
                             displayOy = workingOy
                         }
                         isGesturing = false
-                        if (!moved && tapAt != Offset.Zero) {
-                            onViewportTap(
-                                tapAt,
-                                CanvasTransform(displayScale, displayOx, displayOy),
-                            )
-                        }
                     }
                 },
         )

@@ -17,18 +17,15 @@ object Gestures {
         val scale = transform.scale.coerceIn(MIN_SCALE, MAX_SCALE)
         val contentW = (contentBounds.maxX - contentBounds.minX) * layoutUnitToPx * scale
         val contentH = (contentBounds.maxY - contentBounds.minY) * layoutUnitToPx * scale
-        val minOffsetX = if (contentW <= viewWidth) {
-            (viewWidth - contentW) / 2f - contentBounds.minX * layoutUnitToPx * scale
-        } else {
-            viewWidth - contentW - margin - contentBounds.minX * layoutUnitToPx * scale
-        }
-        val maxOffsetX = if (contentW <= viewWidth) minOffsetX else margin - contentBounds.minX * layoutUnitToPx * scale
-        val minOffsetY = if (contentH <= viewHeight) {
-            (viewHeight - contentH) / 2f - contentBounds.minY * layoutUnitToPx * scale
-        } else {
-            viewHeight - contentH - margin - contentBounds.minY * layoutUnitToPx * scale
-        }
-        val maxOffsetY = if (contentH <= viewHeight) minOffsetY else margin - contentBounds.minY * layoutUnitToPx * scale
+        // Unified pan range: content may move freely within the margin on both sides,
+        // including when it fits inside the viewport (previously the offset was pinned
+        // to a single centered value, so dragging a small tree did nothing).
+        val shiftX = contentBounds.minX * layoutUnitToPx * scale
+        val shiftY = contentBounds.minY * layoutUnitToPx * scale
+        val minOffsetX = viewWidth - contentW - margin - shiftX
+        val maxOffsetX = margin - shiftX
+        val minOffsetY = viewHeight - contentH - margin - shiftY
+        val maxOffsetY = margin - shiftY
         return transform.copy(
             scale = scale,
             offsetX = transform.offsetX.coerceIn(minOf(minOffsetX, maxOffsetX), maxOf(minOffsetX, maxOffsetX)),

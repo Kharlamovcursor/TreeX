@@ -817,9 +817,12 @@ class TreeRepository(
         schedulePush()
     }
 
-    private fun schedulePush() {
+    private suspend fun schedulePush() {
         pushJob?.cancel()
         pushJob = null
+        // Без настроенного Git отправлять нечего, а флаг «несотправленных правок»
+        // запирает пользователя на кнопке «назад» с неисполнимым диалогом отправки.
+        if (!settingsRepository.settings.first().gitConfigured) return
         pendingUploadState.value = true
     }
 

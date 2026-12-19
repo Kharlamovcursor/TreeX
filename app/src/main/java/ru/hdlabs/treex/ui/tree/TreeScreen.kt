@@ -135,6 +135,7 @@ fun TreeScreen(nav: NavHostController, highlight: String = "") {
                             state = state,
                             modifier = Modifier.fillMaxSize(),
                             onPersonClick = viewModel::onPersonClick,
+                            onPersonLongClick = { personId -> nav.navigate(Routes.edit(personId)) },
                             onSlotClick = viewModel::onSlotClick,
                             onTransform = { scale, ox, oy, w, h ->
                                 viewModel.onTransform(scale, ox, oy, w, h, fitPaddingPx, layoutUnitToPx)

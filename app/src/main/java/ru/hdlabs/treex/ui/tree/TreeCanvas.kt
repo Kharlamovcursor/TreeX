@@ -27,6 +27,7 @@ fun TreeCanvas(
     state: Ready,
     modifier: Modifier = Modifier,
     onPersonClick: (String) -> Unit,
+    onPersonLongClick: (String) -> Unit,
     onSlotClick: (OpenLinkSlotState) -> Unit,
     onTransform: (scale: Float, offsetX: Float, offsetY: Float, viewW: Float, viewH: Float) -> Unit,
     paddingPx: Float,
@@ -54,6 +55,11 @@ fun TreeCanvas(
                 }
                 TreeLayoutHitTest.hitPersonId(viewportPoint, transform, state.layout.nodes, density)?.let {
                     onPersonClick(it)
+                }
+            },
+            onViewportLongPress = { viewportPoint, transform ->
+                TreeLayoutHitTest.hitPersonId(viewportPoint, transform, state.layout.nodes, density)?.let {
+                    onPersonLongClick(it)
                 }
             },
             modifier = Modifier.fillMaxSize(),

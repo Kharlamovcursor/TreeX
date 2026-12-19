@@ -54,6 +54,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import ru.hdlabs.treex.TreeXApplication
 import ru.hdlabs.treex.data.PhotoStore
 import ru.hdlabs.treex.data.TreeState
@@ -382,7 +383,19 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
         closing = true
         saveScope.launch {
             try {
-                flush(snapshot = true)
+                val flushed = withTimeoutOrNull(10_000) {
+                    flush(snapshot = true)
+                    true
+                }
+                if (flushed == null) {
+                    // При зависании сохранения не оставляем closing=true: иначе кнопки
+                    // «назад» и стрелка навсегда перестают отвечать. Сообщаем и даём повторить.
+                    withContext(Dispatchers.Main) {
+                        closing = false
+                        reportError("Сохранение занимает слишком много времени. Попробуйте ещё раз.")
+                    }
+                    return@launch
+                }
                 withContext(Dispatchers.Main) {
                     if (hasName) nav.previousBackStackEntry?.savedStateHandle?.set("highlight", personId)
                     nav.popBackStack()

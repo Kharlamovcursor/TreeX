@@ -92,13 +92,13 @@ fun TreeNavHost() {
 
     LaunchedEffect(Unit) {
         app.leaveHint.collect {
-            if (app.container.treeRepository.pendingUpload.value) {
+            if (settings.gitConfigured && app.container.treeRepository.pendingUpload.value) {
                 closeAfterUpload = false
                 askUpload = true
             }
         }
     }
-    BackHandler(enabled = nav.previousBackStackEntry == null && pendingUpload && !askUpload) {
+    BackHandler(enabled = nav.previousBackStackEntry == null && pendingUpload && settings.gitConfigured && !askUpload) {
         closeAfterUpload = true
         askUpload = true
     }
@@ -300,7 +300,12 @@ fun TreeNavHost() {
     }
     if (askUpload) {
         AlertDialog(
-            onDismissRequest = { askUpload = false },
+            onDismissRequest = {
+                // Закрытие тапом снаружи равнозначно «Не сейчас»: иначе pendingUpload и
+                // closeAfterUpload остаются, и диалог снова открывается на каждом «назад».
+                askUpload = false
+                if (closeAfterUpload) activity?.finish()
+            },
             title = { Text("Отправить изменения в Git?") },
             text = {
                 Text(
