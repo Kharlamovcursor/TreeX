@@ -77,6 +77,7 @@ import ru.hdlabs.treex.domain.parseSpouseDrafts
 import ru.hdlabs.treex.data.halfSiblingCaption
 import ru.hdlabs.treex.domain.SiblingGroups
 import ru.hdlabs.treex.domain.spouseNoun
+import ru.hdlabs.treex.domain.spouseRowLabel
 import ru.hdlabs.treex.domain.suggestPatronymic
 import ru.hdlabs.treex.domain.suggestedParentFamilyName
 import ru.hdlabs.treex.navigation.Routes
@@ -171,36 +172,65 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
     buffer.ready = ready
     val saveScope = app.container.scope
 
+    // R1: после первого успешного сохранения в режиме создания переходим в режим обновления,
+    // чтобы последующие flush не вызывали addPerson* с тем же id повторно (DuplicatePersonId).
+    var createdOnce by remember(personId) { mutableStateOf(false) }
+    suspend fun reloadCreatedPerson() {
+        val stored = repo.person(personId)
+        if (stored != null) {
+            loadedPrevious = stored
+            val graph = repo.observe().first().genealogyGraph()
+            baselineSpouseIds = graph.spousePersonIds(personId)
+            baselineFatherId = graph.fatherIdOf(personId).orEmpty()
+            baselineMotherId = graph.motherIdOf(personId).orEmpty()
+        }
+    }
+
     suspend fun flush(snapshot: Boolean) {
         saveGate.withLock {
             while (true) {
                 if (!buffer.ready || !buffer.hasName || buffer.touched.isEmpty()) return@withLock
                 val epoch = buffer.epoch
-                persistPersonEditor(
-                    kinship = kinship,
-                    treeRepository = repo,
-                    settingsRepository = settings,
-                    creating = creating,
-                    draft = buffer.person,
-                    spouses = buffer.spouses,
-                    attach = buffer.attach,
-                    preserveUntouched = true,
-                    touched = buffer.touched,
-                    previous = loadedPrevious,
-                    baselineSpouseIds = baselineSpouseIds,
-                    baselineFatherId = baselineFatherId.ifBlank { null },
-                    baselineMotherId = baselineMotherId.ifBlank { null },
-                    uiFatherId = fatherId.ifBlank { null },
-                    uiMotherId = motherId.ifBlank { null },
-                    coParentIdForChildAttach = when (buffer.attach?.role) {
-                        "child" -> listOfNotNull(
-                            fatherId.ifBlank { null },
-                            motherId.ifBlank { null },
-                        ).firstOrNull { it != buffer.attach?.anchorId }
-                        else -> null
-                    },
-                    snapshot = snapshot,
-                )
+                val isCreating = creating && !createdOnce
+                try {
+                    persistPersonEditor(
+                        kinship = kinship,
+                        treeRepository = repo,
+                        settingsRepository = settings,
+                        creating = isCreating,
+                        draft = buffer.person,
+                        spouses = buffer.spouses,
+                        attach = buffer.attach,
+                        preserveUntouched = true,
+                        touched = buffer.touched,
+                        previous = loadedPrevious,
+                        baselineSpouseIds = baselineSpouseIds,
+                        baselineFatherId = baselineFatherId.ifBlank { null },
+                        baselineMotherId = baselineMotherId.ifBlank { null },
+                        uiFatherId = fatherId.ifBlank { null },
+                        uiMotherId = motherId.ifBlank { null },
+                        coParentIdForChildAttach = when (buffer.attach?.role) {
+                            "child" -> listOfNotNull(
+                                fatherId.ifBlank { null },
+                                motherId.ifBlank { null },
+                            ).firstOrNull { it != buffer.attach?.anchorId }
+                            else -> null
+                        },
+                        snapshot = snapshot,
+                    )
+                } catch (e: Exception) {
+                    // R1-защита: человек уже в древе (гонка с автосохранением или восстановлением из Git) —
+                    // считаем его созданным, перечитываем базовые связи из БД и повторяем один раз как обновление.
+                    if (e is CancellationException || !isCreating || e.message?.contains("идентификатором") != true) throw e
+                    createdOnce = true
+                    reloadCreatedPerson()
+                    continue
+                }
+                if (creating && !createdOnce) {
+                    // R1: человек создан — все последующие flush идут как обновление (тот же id, updatePersonFields).
+                    createdOnce = true
+                    reloadCreatedPerson()
+                }
                 if (buffer.epoch == epoch) return@withLock
             }
         }
@@ -208,7 +238,8 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
 
     LaunchedEffect(personId) {
         appeared = true
-        repo.snapshotNow()
+        // R2: сбой снимка не должен «ронять» экран редактирования — он не критичен для правок.
+        runCatching { repo.snapshotNow() }
         if (!creating && !ready) {
             val current = repo.observe().first()
             val person = current.people.find { it.id == personId }
@@ -405,7 +436,14 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     closing = false
-                    reportError(e.message ?: "Не удалось сохранить")
+                    if (e.message?.contains("идентификатором") == true) {
+                        // R2: человек уже в древе (гонка) — считаем сохранение завершённым и
+                        // гарантированно выходим с экрана, а не запираем кнопку «назад».
+                        nav.previousBackStackEntry?.savedStateHandle?.set("highlight", personId)
+                        nav.popBackStack()
+                    } else {
+                        reportError(e.message ?: "Не удалось сохранить")
+                    }
                 }
             }
         }
@@ -430,7 +468,8 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
         role == "mother" -> "Новая мать"
         role == "spouse" && host?.gender == "m" -> "Новая супруга"
         role == "spouse" && host?.gender == "f" -> "Новый супруг"
-        role == "spouse" -> "Новый супруг"
+        // R4: при неизвестном поле якоря не вводим в заблуждение конкретным полом.
+        role == "spouse" -> "Новый супруг/супруга"
         role == "child" -> "Новый ребёнок"
         role == "sister" -> "Новая сестра"
         role == "brother" -> "Новый брат"
@@ -449,7 +488,9 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
         role == "father" -> "Это отец для ${host.fullName()}. Подставится фамилия ${host.lastName.ifBlank { "—" }}."
         role == "mother" -> "Это мать для ${host.fullName()}. Подставится фамилия ${host.lastName.ifBlank { "—" }}."
         role == "spouse" && host.gender == "m" -> "Это супруга для ${host.fullName()}."
-        role == "spouse" -> "Это супруг для ${host.fullName()}."
+        role == "spouse" && host.gender == "f" -> "Это супруг для ${host.fullName()}."
+        // R4: при неизвестном поле якоря — нейтральная подсказка.
+        role == "spouse" -> "Это супруг(а) для ${host.fullName()}."
         role == "child" -> "Это ребёнок для ${host.fullName()}. Фамилия и отчество подставятся сами."
         role == "sister" ->
             "Это сестра для ${host.fullName()}. Родители подставятся, если уже указаны; иначе добавьте отца и мать позже."
@@ -513,7 +554,8 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
                 RelationRow("Мать", tree.people.find { it.id == motherId }?.fullName() ?: "не выбрана", { picker = Picker.Mother }, { buffer.mark("mother"); motherId = "" })
                 spouseDrafts.forEach { spouse ->
                     val name = tree.people.find { it.id == spouse.personId }?.fullName() ?: spouse.personId
-                    RelationRow("Супруг", name, null) {
+                    // R4: метка «супруг» зависит от пола редактируемого человека (мужчина → «Супруга»).
+                    RelationRow(spouseRowLabel(gender), name, null) {
                         buffer.mark("spouses")
                         spouseRaw = formatSpouseDrafts(spouseDrafts.filterNot { it.personId == spouse.personId })
                     }
@@ -528,7 +570,11 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
                         "Дата брака, ГГГГ-ММ-ДД",
                     )
                 }
-                HdSecondaryButton(addSpouseLabel(gender)) { picker = Picker.Spouse }
+                // R4: в режиме создания супруга якорь уже выбран в «К кому относится», а сохранение
+                // игнорирует дополнительных супругов у нового человека — скрываем кнопку, чтобы не путать.
+                if (!(creating && role == "spouse")) {
+                    HdSecondaryButton(addSpouseLabel(gender)) { picker = Picker.Spouse }
+                }
                 if (creating && role == "spouse" && anchor.isNotBlank()) {
                     Text(
                         "Супруг будет связан с ${tree.people.find { it.id == anchor }?.fullName() ?: "карточкой на древе"}.",
@@ -668,10 +714,24 @@ fun PersonDetailScreen(personId: String, nav: NavHostController) {
                 text = { Text("Место исчезнет с древа.", color = HdTextSecondary) },
                 confirmButton = {
                     HdPrimaryButton("Убрать") {
-                        confirmDelete = false
                         app.container.scope.launch {
-                            app.container.treeRepository.deletePerson(person.id)
-                            withContext(Dispatchers.Main) { nav.popBackStack() }
+                            // R3: блокировка удаления показывается явно; диалог остаётся открытым для повтора.
+                            val result = runCatching { app.container.treeRepository.deletePerson(person.id) }
+                            result.onFailure { error ->
+                                withContext(Dispatchers.Main) {
+                                    Toast.makeText(
+                                        context,
+                                        "Не удалось убрать место: ${error.message ?: "ошибка удаления"}",
+                                        Toast.LENGTH_LONG,
+                                    ).show()
+                                }
+                            }
+                            result.onSuccess {
+                                withContext(Dispatchers.Main) {
+                                    confirmDelete = false
+                                    nav.popBackStack()
+                                }
+                            }
                         }
                     }
                 },
@@ -783,7 +843,17 @@ fun PersonDetailScreen(personId: String, nav: NavHostController) {
         Spacer(Modifier.height(8.dp))
         HdSecondaryButton("Удалить карточку") {
             scope.launch {
-                deleteImpact = repo.previewDeletePerson(person.id)
+                // R3: ошибка подготовки удаления показывается явно, а не «мертвая» кнопка.
+                val preview = runCatching { repo.previewDeletePerson(person.id) }
+                preview.onFailure { error ->
+                    Toast.makeText(
+                        context,
+                        "Не удалось подготовить удаление: ${error.message ?: "неизвестная ошибка"}. Карточка не удалена.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    return@launch
+                }
+                deleteImpact = preview.getOrThrow()
                 confirmDelete = true
             }
         }
@@ -828,10 +898,24 @@ fun PersonDetailScreen(personId: String, nav: NavHostController) {
             },
             confirmButton = {
                 HdPrimaryButton("Удалить") {
-                    confirmDelete = false
                     app.container.scope.launch {
-                        app.container.treeRepository.deletePerson(person.id)
-                        withContext(Dispatchers.Main) { nav.popBackStack() }
+                        // R3: блокировка удаления показывается явно; диалог остаётся открытым для повтора.
+                        val result = runCatching { app.container.treeRepository.deletePerson(person.id) }
+                        result.onFailure { error ->
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(
+                                    context,
+                                    "Не удалось удалить карточку: ${error.message ?: "ошибка удаления"}. Карточка не удалена.",
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+                        }
+                        result.onSuccess {
+                            withContext(Dispatchers.Main) {
+                                confirmDelete = false
+                                nav.popBackStack()
+                            }
+                        }
                     }
                 }
             },

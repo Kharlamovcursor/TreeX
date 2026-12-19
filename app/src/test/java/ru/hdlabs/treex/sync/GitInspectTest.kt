@@ -1,5 +1,6 @@
 package ru.hdlabs.treex.sync
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import ru.hdlabs.treex.data.RemoteRefresh
@@ -37,5 +38,27 @@ class GitInspectTest {
             relation = GitRelation.LocalNewer,
         )
         assertTrue(result is RemoteRefresh.Incoming)
+    }
+
+    @Test
+    fun restoreConfirmationNeededForWipedTreeWithCompleteProfile() {
+        // R5: профиль заполнен, локально пусто, в Git есть люди — только с явным подтверждением.
+        assertTrue(requireGitRestoreConfirmation(localEmpty = true, remotePeopleCount = 3, userProfileComplete = true))
+    }
+
+    @Test
+    fun silentRestoreAllowedDuringOnboarding() {
+        // R5: профиль пуст (свежая установка/онбординг) — молчаливое восстановление сохраняется.
+        assertFalse(requireGitRestoreConfirmation(localEmpty = true, remotePeopleCount = 3, userProfileComplete = false))
+    }
+
+    @Test
+    fun noConfirmationWhenLocalNotEmpty() {
+        assertFalse(requireGitRestoreConfirmation(localEmpty = false, remotePeopleCount = 3, userProfileComplete = true))
+    }
+
+    @Test
+    fun noConfirmationWhenRemoteEmpty() {
+        assertFalse(requireGitRestoreConfirmation(localEmpty = true, remotePeopleCount = 0, userProfileComplete = true))
     }
 }

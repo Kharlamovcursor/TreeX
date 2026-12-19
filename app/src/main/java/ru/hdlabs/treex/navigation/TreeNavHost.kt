@@ -139,6 +139,8 @@ fun TreeNavHost() {
                 .getOrNull()
             when (git) {
                 is RemoteRefresh.Diverged -> pendingGit = git
+                // R5: Incoming при пустом локальном древе и заполненном профиле — явное подтверждение.
+                is RemoteRefresh.Incoming -> pendingGit = git
                 is RemoteRefresh.Updated -> {
                     AppEventLog.info("git", "Автообновление при запуске: ${git.count} чел.")
                     gitNotice = "Древо загружено из Git: ${git.count} чел."

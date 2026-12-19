@@ -2,6 +2,18 @@ package ru.hdlabs.treex.sync
 
 import ru.hdlabs.treex.data.RemoteRefresh
 
+/**
+ * R5: нужно ли восстанавливать удалённое древо из Git в ПУСТОЙ локальный только с явного
+ * подтверждения владельца. Если профиль владельца (фамилия + имя) заполнен, телефон «в работе»:
+ * молчаливое восстановление всего древа из Git запрещено (защита от возврата удалённого древа
+ * после очистки). Пустой профиль — свежая установка / онбординг, молчаливое восстановление можно.
+ */
+fun requireGitRestoreConfirmation(
+    localEmpty: Boolean,
+    remotePeopleCount: Int,
+    userProfileComplete: Boolean,
+): Boolean = localEmpty && remotePeopleCount > 0 && userProfileComplete
+
 fun inspectGitRefresh(
     localPeopleCount: Int,
     remotePeopleCount: Int?,

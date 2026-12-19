@@ -52,4 +52,31 @@ class PersonDisplayTest {
         assertTrue(acceptsAsParent("mother", woman))
         assertFalse(acceptsAsParent("mother", man))
     }
+
+    @Test
+    fun spouseRowLabelMatchesHostGender() {
+        // R4: строка «супруг» подписывается по полу редактируемого человека (его супруга/супруг).
+        assertEquals("Супруга", spouseRowLabel("m"))
+        assertEquals("Супруг", spouseRowLabel("f"))
+        assertEquals("Супруги", spouseRowLabel("u"))
+        assertEquals("Супруги", spouseRowLabel(""))
+    }
+
+    @Test
+    fun spouseNounAndAddButtonFollowHostGender() {
+        assertEquals("Супруга", spouseNoun("m"))
+        assertEquals("Супруг", spouseNoun("f"))
+        assertEquals("Добавить супругу", addSpouseLabel("m"))
+        assertEquals("Добавить супруга", addSpouseLabel("f"))
+    }
+
+    @Test
+    fun acceptsAsSpouseMatrix() {
+        assertTrue(acceptsAsSpouse("m", "f"))
+        assertFalse(acceptsAsSpouse("m", "m"))
+        assertTrue(acceptsAsSpouse("f", "m"))
+        assertFalse(acceptsAsSpouse("f", "f"))
+        assertTrue(acceptsAsSpouse("u", "m"))
+        assertTrue(acceptsAsSpouse("u", "f"))
+    }
 }

@@ -160,6 +160,18 @@ fun spouseNoun(gender: String): String = if (gender == "m") "Супруга" els
 
 fun addSpouseLabel(gender: String): String = if (gender == "m") "Добавить супругу" else "Добавить супруга"
 
+/**
+ * R4: метка строки «супруг» относительно редактируемого человека.
+ * Супруг мужчины — «Супруга», женщины — «Супруг»; при неуказанном поле — нейтрально «Супруги».
+ * В режиме создания супруга черновик имеет противоположный пол хосту, поэтому та же формула
+ * корректно подписывает и хоста (он показан в строке как уже выбранный супруг).
+ */
+fun spouseRowLabel(gender: String): String = when (gender) {
+    "m" -> "Супруга"
+    "f" -> "Супруг"
+    else -> "Супруги"
+}
+
 fun acceptsAsSpouse(hostGender: String, candidateGender: String): Boolean = when (hostGender) {
     "m" -> candidateGender == "f"
     "f" -> candidateGender == "m"

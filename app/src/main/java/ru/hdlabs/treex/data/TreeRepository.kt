@@ -58,6 +58,7 @@ import ru.hdlabs.treex.util.NetworkHelper
 import ru.hdlabs.treex.sync.GitRelation
 import ru.hdlabs.treex.sync.inspectGitRefresh
 import ru.hdlabs.treex.sync.relateGit
+import ru.hdlabs.treex.sync.requireGitRestoreConfirmation
 import java.io.File
 import java.time.Instant
 import java.time.ZoneId
@@ -549,6 +550,13 @@ class TreeRepository(
             }
             when (val status = inspectGitUnlocked()) {
                 is RemoteRefresh.Incoming -> {
+                    val localEmpty = mutex.withLock { readLocked().people.isEmpty() }
+                    if (requireGitRestoreConfirmation(localEmpty, status.count, settings.userProfileComplete)) {
+                        // R5: профиль владельца заполнен — не восстанавливаем древо молча,
+                        // возвращаем Incoming, чтобы TreeNavHost показал диалог подтверждения.
+                        AppEventLog.info("git", "Профиль заполнен: восстановление древа из Git только с подтверждением (${status.count} чел.)")
+                        return RemoteRefresh.Incoming(status.count)
+                    }
                     AppEventLog.info("git", "При запуске найдена новая версия в Git")
                     return refreshFromGitUnlocked()
                 }
@@ -568,6 +576,13 @@ class TreeRepository(
                 }
                 is RemoteRefresh.Unchanged -> {
                     if (forceEmptyLocal && mutex.withLock { readLocked().people.isEmpty() }) {
+                        // R5: пустое локальное древо. Если профиль заполнен и в Git есть люди —
+                        // не восстанавливаем молча, поднимаем диалог подтверждения (TreeNavHost: pendingGit).
+                        val remoteCount = lookAtGit()?.getOrNull()?.remoteDoc?.people?.size ?: 0
+                        if (requireGitRestoreConfirmation(true, remoteCount, settings.userProfileComplete)) {
+                            AppEventLog.info("git", "Профиль заполнен: загрузка древа из Git только с подтверждением ($remoteCount чел.)")
+                            return RemoteRefresh.Incoming(remoteCount)
+                        }
                         return refreshFromGitUnlocked()
                     }
                     return status
