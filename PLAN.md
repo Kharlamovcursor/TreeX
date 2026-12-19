@@ -211,19 +211,16 @@ Room 2.8.5 (схема 6), кастомный DI (`AppContainer`), MVVM, син�
   - debug APK: `D:\AI\Workspaces\TreeX\app\build\outputs\apk\debug\app-debug.apk` (61.6 МБ);
   - release APK: `D:\AI\Workspaces\TreeX\app\build\outputs\apk\release\app-release.apk` (3.6 МБ),
     подписан (CN=HDLabs TreeX), `aapt dump badging`: `versionCode='10057' versionName='1.0.57'`.
-- **Релиз 1.0.57:** версия поднята (10057 / 1.0.57), коммит `57a3e56`, аннотированный тег `v1.0.57` создан локально.
-- **Критерий 4 — push в GitHub: ВЫПОЛНИТЬ НЕ УДАЛОСЬ (403).**
-  - Сеть до GitHub есть (HEAD https://github.com → 200, напрямую и через прокси 127.0.0.1:10999).
-  - В Git Credential Manager нет сохранённых учётных данных (`cmdkey /list:git:https://github.com` → NONE),
-    gh CLI не установлен; интерактивный промпт GCM висит без ответа (первый push завис → убит).
-  - Единственный PAT (`github.family.token` в `local.properties`) даёт **read-only** доступ к TreeX:
-    `GET /repos/Kharlamovcursor/TreeX` → 200, но `git push` → **403 "Permission to
-    Kharlamovcursor/TreeX.git denied to Kharlamovcursor"** (token выдавался только на репозиторий `FamilyTree`).
-  - **Что нужно от владельца (одно из):** (а) выдать этому PAT (или новому fine-grained) право Contents
-    Read+Write на репозиторий `TreeX`, затем `git push origin main && git push origin v1.0.57`;
-    (б) войти в Git Credential Manager (`git credential-manager github login` или любой `git push`
-    с интерактивным окном); (в) установить gh CLI и `gh auth login`.
-  - Коммит и тег сохранены локально — после появления прав достаточно выполнить два push.
+- **Релиз 1.0.57:** версия поднята (10057 / 1.0.57), коммит `57a3e56`, аннотированный тег `v1.0.57`
+  создан и **запушен в GitHub** (вместе с `main`).
+- **Критерий 4 — push в GitHub: ВЫПОЛНЕНО (round 2, 19.12.2026).**
+  - Round 1: 403 — у PAT не было права записи на TreeX (тонкая диагностика: API-чтение 200,
+    создание ref → 403 «Resource not accessible by personal access token»).
+  - Владелец выдал токену Contents Read+Write на TreeX → push выполнен с exit 0:
+    `git push <url> main` → `5eaac7e..dbb3df8 main -> main`; `git push <url> v1.0.57` → `* [new tag] v1.0.57`.
+  - Проверено на GitHub API: `refs/tags/v1.0.57` существует (tag object 9b1ea1e),
+    `HEAD(main)` = `dbb3df82570916366d0ba6c2aef00b94e23f509c`.
+  - Токен в URL использован разово (`-c credential.helper=`, в URL не сохранён, в git-историю не попал).
 
 ### Критерий 3 — connectedDebugAndroidTest: не выполнялся
 `adb devices` — пусто (телефон не подключён), эмулятор не установлен
@@ -239,4 +236,6 @@ Room 2.8.5 (схема 6), кастомный DI (`AppContainer`), MVVM, син�
 3. **Безопасность:** старый GitHub PAT в `local.properties` был вписан в BuildConfig собранных ранее APK —
    отозвать и выпустить новый fine-grained (только repo `FamilyTree`, Contents r/w). В git-истории
    токена нет (проверено `git grep`), сам PAT в `local.properties` (gitignore).
+   **Также:** fine-grained токен владельца, выданный 19.12.2026 для push в TreeX (Contents r/w),
+   был передан в чате — после выпуска релиза отозвать или ограничить его права.
 4. Фаза 3.4: токен в настройку приложения (DataStore), UX-подтверждения при расхождении, предупреждение о лимите.
