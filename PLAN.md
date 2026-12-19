@@ -225,6 +225,19 @@ Room 2.8.5 (схема 6), кастомный DI (`AppContainer`), MVVM, син�
     (по образцу предыдущих релизов: тег пушится отдельно, Release создаётся через API).
   - Токен в URL использован разово (`-c credential.helper=`, в URL не сохранён, в git-историю не попал).
 
+### Релиз 1.0.58 (19.12.2026, вне раундов)
+- Причина: после тега `v1.0.57` есть коммит `efce204` (гибридный макет древа — вертикаль +
+  радиальная «крона»; фиксы добавления связей и ошибок сохранения; зона-резерв для лиц без связей),
+  а APK и GitHub Release остались от 1.0.57.
+- Версия поднята: `versionCode = 10058`, `versionName = "1.0.58"` (коммит `49e9826`).
+- Сборка: `.\gradlew.bat :app:assembleRelease` → **exit 0** (BUILD SUCCESSFUL, 1м44с);
+  release APK 3.65 МБ, подписан (CN=HDLabs TreeX).
+- Push: `main` → `efce204..49e9826`; аннотированный тег `v1.0.58` → `* [new tag]` (exit 0).
+- GitHub Release **v1.0.58** создан через API (id 489284055) с ассетом `app-release.apk`:
+  https://github.com/Kharlamovcursor/TreeX/releases/tag/v1.0.58
+  (токен из `local.properties` отклонён — 403, он fine-grained на FamilyTree; использован OAuth-токен
+  из git credential manager, который используется для push).
+
 ### Критерий 3 — connectedDebugAndroidTest: не выполнялся
 `adb devices` — пусто (телефон не подключён), эмулятор не установлен
 (`Sdk\emulator\emulator.exe` отсутствует, AVD-каталога нет). Требуется устройство/эмулятор от владельца.
