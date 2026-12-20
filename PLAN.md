@@ -391,6 +391,11 @@ Room 2.8.5 (схема 6), кастомный DI (`AppContainer`), MVVM, син�
   5 на реальном древе, `KinshipRepairTest` +5, `TreeCodecTest` +2); `assembleRelease` →
   BUILD SUCCESSFUL; APK 3 682 943 байта, SHA-256 c756808418be6dac2bb53017208a688e012fd601b147d5252da2bf902e1c787c.
 - Ограничение проверки: androidTest не запускались (нет устройства/эмулятора).
+- Публикация: main `58c7799..e128943`, аннотированный тег `v1.0.62` запушены;
+  GitHub Release <https://github.com/Kharlamovcursor/TreeX/releases/tag/v1.0.62>
+  (id 489915501) создан; APK-ассет `app-release.apk` (3 682 943 байта, id 910139948):
+  <https://github.com/Kharlamovcursor/TreeX/releases/download/v1.0.62/app-release.apk>;
+  ассет скачан и сверен по SHA-256 c7568084…c787c с локальной сборкой.
 
 ### Критерий 3 — connectedDebugAndroidTest: не выполнялся
 `adb devices` — пусто (телефон не подключён), эмулятор не установлен
