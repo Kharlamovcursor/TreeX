@@ -4,6 +4,8 @@ import ru.hdlabs.treex.data.local.FamilyChildEntity
 import ru.hdlabs.treex.data.local.FamilyEntity
 import ru.hdlabs.treex.data.local.PersonEntity
 import ru.hdlabs.treex.domain.graph.GenealogyGraphMapper
+import ru.hdlabs.treex.domain.graph.fatherInFamily
+import ru.hdlabs.treex.domain.graph.motherInFamily
 
 /**
  * Canonical storage: [FamilyEntity] + [FamilyChildEntity].
@@ -97,9 +99,13 @@ object FamilyBackupMapper {
         )
         return people.map { person ->
             val fam = graph.familyWhereChild(person.id) ?: return@map person
+            // 1.0.62: отец/мать — по полу партнёров (как в [ru.hdlabs.treex.domain.graph.KinshipRoles]),
+            // а не по позиции A/B: порядок A/B в старых данных произвольный.
+            val fatherId = graph.fatherInFamily(fam)?.takeIf { it != person.id }
+            val motherId = graph.motherInFamily(fam)?.takeIf { it != person.id && it != fatherId }
             person.copy(
-                fatherId = fam.partnerAId?.takeIf { it != person.id },
-                motherId = fam.partnerBId?.takeIf { it != person.id && it != fam.partnerAId },
+                fatherId = fatherId,
+                motherId = motherId,
             )
         }
     }

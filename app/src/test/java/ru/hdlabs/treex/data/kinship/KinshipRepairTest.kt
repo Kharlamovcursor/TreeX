@@ -15,7 +15,7 @@ import ru.hdlabs.treex.data.local.PersonEntity
  */
 class KinshipRepairTest {
 
-    private fun person(id: String) = PersonEntity(id = id)
+    private fun person(id: String, gender: String = "u") = PersonEntity(id = id, gender = gender)
 
     private fun data(
         people: List<PersonEntity>,
@@ -159,5 +159,74 @@ class KinshipRepairTest {
         assertEquals(1, d.children.size)
         assertEquals("c", d.children[0].childId)
         assertEquals("f2", d.children[0].familyId)
+    }
+
+    // 1.0.62: «Отец/Мать» — по полу, а не по позиции A/B.
+
+    @Test
+    fun partnersReorderedSoFatherIsFirst() {
+        val d = data(
+            listOf(person("mother", "f"), person("father", "m"), person("child")),
+            listOf(FamilyEntity("f1", "mother", "father")),
+            listOf(FamilyChildEntity("f1", "child", 0)),
+        )
+        val report = KinshipRepair.repair(d)
+        assertEquals(1, report.reorderedPartners)
+        val fam = d.families["f1"]!!
+        assertEquals("father", fam.partnerAId)
+        assertEquals("mother", fam.partnerBId)
+    }
+
+    @Test
+    fun soloMotherMovesToMotherSlot() {
+        val d = data(
+            listOf(person("m", "f"), person("child")),
+            listOf(FamilyEntity("f1", "m", null)),
+            listOf(FamilyChildEntity("f1", "child", 0)),
+        )
+        val report = KinshipRepair.repair(d)
+        assertEquals(1, report.reorderedPartners)
+        assertNull(d.families["f1"]!!.partnerAId)
+        assertEquals("m", d.families["f1"]!!.partnerBId)
+    }
+
+    @Test
+    fun soloFatherMovesToFatherSlot() {
+        val d = data(
+            listOf(person("f", "m"), person("child")),
+            listOf(FamilyEntity("f1", null, "f")),
+            listOf(FamilyChildEntity("f1", "child", 0)),
+        )
+        val report = KinshipRepair.repair(d)
+        assertEquals(1, report.reorderedPartners)
+        assertEquals("f", d.families["f1"]!!.partnerAId)
+        assertNull(d.families["f1"]!!.partnerBId)
+    }
+
+    @Test
+    fun alreadyCorrectPartnerOrderIsUntouched() {
+        val d = data(
+            listOf(person("father", "m"), person("mother", "f"), person("child")),
+            listOf(FamilyEntity("f1", "father", "mother")),
+            listOf(FamilyChildEntity("f1", "child", 0)),
+        )
+        val report = KinshipRepair.repair(d)
+        assertFalse(report.hasChanges)
+        assertEquals(0, report.reorderedPartners)
+    }
+
+    @Test
+    fun selfParentChildRowRemoved() {
+        val d = data(
+            listOf(person("a", "m"), person("c")),
+            listOf(FamilyEntity("f1", "a", null)),
+            listOf(
+                FamilyChildEntity("f1", "c", 0),
+                FamilyChildEntity("f1", "a", 1),
+            ),
+        )
+        val report = KinshipRepair.repair(d)
+        assertEquals(1, report.removedSelfParentLinks)
+        assertEquals(listOf("c"), d.children.filter { it.familyId == "f1" }.map { it.childId })
     }
 }

@@ -161,6 +161,54 @@ class TreeCodecTest {
         assertEquals(listOf(SpouseDraft("husband", "2001-05-01")), kept)
     }
 
+    // 1.0.62: старый файл (до семей) хранил детей только в people.fatherId/motherId,
+    // а unions шли без childIds — раньше дети терялись при импорте.
+    @Test
+    fun legacyFileWithParentFieldsKeepsChildrenOnImport() {
+        val json = """
+            {
+              "format": "hdlabs-tree",
+              "version": 1,
+              "people": [
+                {"id": "m", "firstName": "Мария", "gender": "f"},
+                {"id": "f", "firstName": "Иван", "gender": "m", "lastName": "Петров"},
+                {"id": "c1", "firstName": "Пётр", "gender": "m", "fatherId": "f", "motherId": "m"},
+                {"id": "c2", "firstName": "Анна", "gender": "f", "fatherId": "f", "motherId": "m"}
+              ],
+              "unions": [
+                {"id": "u-f-m", "partnerAId": "m", "partnerBId": "f", "marriedOn": ""}
+              ]
+            }
+        """.trimIndent()
+        val doc = TreeCodec.decode(json)
+        val union = doc.unions.single()
+        // порядок партнёров — по полу: отец в A, мать в B (файл хранил наоборот)
+        assertEquals("f", union.partnerAId)
+        assertEquals("m", union.partnerBId)
+        // оба ребёнка из fatherId/motherId попали в семью, а не потерялись
+        assertEquals(listOf("c1", "c2"), union.childIds)
+    }
+
+    @Test
+    fun legacySoloMotherWithoutUnionCreatesFamilyInMotherSlot() {
+        val json = """
+            {
+              "format": "hdlabs-tree",
+              "version": 1,
+              "people": [
+                {"id": "m", "firstName": "Мария", "gender": "f"},
+                {"id": "c", "firstName": "Пётр", "gender": "m", "motherId": "m"}
+              ],
+              "unions": []
+            }
+        """.trimIndent()
+        val doc = TreeCodec.decode(json)
+        val union = doc.unions.single()
+        assertEquals(null, union.partnerAId)
+        assertEquals("m", union.partnerBId)
+        assertEquals(listOf("c"), union.childIds)
+    }
+
     @Test
     fun spouseOfferFollowsFocusGender() {
         assertEquals("Супруга", spouseNoun("m"))

@@ -70,10 +70,13 @@ class TreeViewModel(
             _state.value = TreeUiState.Loading
         }
         try {
-            // F4 (план 1.0.61): якорь раскладки — выбранная карточка, иначе «моя карточка».
+            // F4 (план 1.0.61): якорь раскладки — выбранная карточка, иначе «моя карточка»,
+            // иначе первый созданный человек (владелец древа).
             // Предки якоря уходят вверх, потомки — вниз (супруги остаются на одной линии).
-            val anchor = (_state.value as? TreeUiState.Ready)?.selectedPersonId
-                ?: settingsRepository.settings.first().homePersonId.takeIf { it.isNotBlank() }
+            val settings = settingsRepository.settings.first()
+            val anchor = (_state.value as? TreeUiState.Ready)?.selectedPersonId?.takeIf { it.isNotBlank() }
+                ?: settings.homePersonId.takeIf { it.isNotBlank() }
+                ?: firstNonVacantPersonId()
             val ready = TreeReadyBuilder.build(treeRepository.buildGraphSnapshot(), _layoutMode.value, anchor)
             _state.value = ready.copy(
                 transform = if (preserveTransform && prevTransform != null) prevTransform else ready.transform,
@@ -95,7 +98,41 @@ class TreeViewModel(
                 sheet = BottomSheetState.PersonDetails(id),
             )
         }
+        // 1.0.62: тап по карточке делает её якорем и перестраивает дерево
+        // (Gramps Graph View; план 1.0.61, п. 5): предки выбранного — выше, потомки — ниже.
+        viewModelScope.launch { relayoutForAnchor() }
     }
+
+    /** Перестраивает раскладку от выбранного якоря, сохраняя шторку, трансформацию и выбор. */
+    private suspend fun relayoutForAnchor() {
+        val cur = _state.value as? TreeUiState.Ready ?: return
+        val anchor = cur.selectedPersonId ?: return
+        try {
+            val ready = TreeReadyBuilder.build(treeRepository.buildGraphSnapshot(), _layoutMode.value, anchor)
+            _state.update { state ->
+                if (state is TreeUiState.Ready) {
+                    state.copy(
+                        layout = ready.layout,
+                        graph = ready.graph,
+                        openLinks = ready.openLinks,
+                        error = ready.error,
+                    )
+                } else {
+                    state
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Данные с ошибкой — оставляем текущую картинку, не роняем экран.
+        }
+    }
+
+    private suspend fun firstNonVacantPersonId(): String? =
+        treeRepository.observe().first().people
+            .filter { !it.vacant && (it.lastName.isNotBlank() || it.firstName.isNotBlank() || it.middleName.isNotBlank()) }
+            .minByOrNull { it.createdAtMillis }
+            ?.id
 
     fun onSlotClick(slot: OpenLinkSlotState) {
         updateReady {

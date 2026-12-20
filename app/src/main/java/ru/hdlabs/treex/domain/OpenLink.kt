@@ -3,6 +3,8 @@ package ru.hdlabs.treex.domain
 import kotlinx.serialization.Serializable
 import ru.hdlabs.treex.data.local.PersonEntity
 import ru.hdlabs.treex.domain.graph.GenealogyGraph
+import ru.hdlabs.treex.domain.graph.fatherInFamily
+import ru.hdlabs.treex.domain.graph.motherInFamily
 import java.util.UUID
 
 fun describeOpenLink(link: OpenLink, people: List<PersonEntity>): String {
@@ -48,8 +50,8 @@ fun linksAfterRemoval(
     if (removed.id !in known) return emptyList()
     val spouses = graph.spousesOf(removed.id).map { it.id }.filter { it in known && it != removed.id }
     val removedParents = graph.familyWhereChild(removed.id)
-    val removedFather = removedParents?.partnerAId
-    val removedMother = removedParents?.partnerBId
+    val removedFather = removedParents?.let { graph.fatherInFamily(it) }
+    val removedMother = removedParents?.let { graph.motherInFamily(it) }
     val parentIds = listOfNotNull(removedFather, removedMother).filter { it in known && it != removed.id }
     val links = mutableListOf<OpenLink>()
     spouses.forEach { spouseId ->
@@ -58,8 +60,8 @@ fun linksAfterRemoval(
     val orphans = mutableListOf<String>()
     people.filter { it.id != removed.id }.forEach { child ->
         val fam = graph.familyWhereChild(child.id) ?: return@forEach
-        val father = fam.partnerAId
-        val mother = fam.partnerBId
+        val father = graph.fatherInFamily(fam)
+        val mother = graph.motherInFamily(fam)
         if (removed.id != father && removed.id != mother) return@forEach
         val lostFather = removed.id == father
         val other = if (lostFather) mother else father

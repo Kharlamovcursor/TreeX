@@ -89,7 +89,7 @@ class KinshipRepository(
             }
             data.people[spouseId] = normalizeEntity(spouse.copy(id = spouseId))
             val familyId = newPersonId()
-            val (a, b) = orderedPartners(anchorPersonId, spouseId)
+            val (a, b) = orderedPartners(data, anchorPersonId, spouseId)
             data.families[familyId] = FamilyEntity(familyId, a, b)
             KinshipWriteResult.Success(spouseId, familyId)
         }
@@ -111,7 +111,7 @@ class KinshipRepository(
                     return@mutate KinshipWriteResult.BlockedReason(KinshipBlockCode.AMBIGUOUS_FAMILY)
                 FamilyMutationValidator.ChildTargetResult.NeedNewFamily -> {
                     val fid = newPersonId()
-                    val (a, b) = if (coParentId != null) orderedPartners(anchorPersonId, coParentId) else anchorPersonId to null
+                    val (a, b) = if (coParentId != null) orderedPartners(data, anchorPersonId, coParentId) else soloParentSlot(data, anchorPersonId)
                     data.families[fid] = FamilyEntity(fid, a, b)
                     fid
                 }
@@ -163,7 +163,7 @@ class KinshipRepository(
                 return@mutate KinshipWriteResult.BlockedReason(KinshipBlockCode.DUPLICATE_FAMILY)
             }
             val familyId = newPersonId()
-            val (a, b) = orderedPartners(anchorPersonId, existingPersonId)
+            val (a, b) = orderedPartners(data, anchorPersonId, existingPersonId)
             data.families[familyId] = FamilyEntity(familyId, a, b)
             KinshipWriteResult.Success(existingPersonId, familyId)
         }
@@ -185,7 +185,7 @@ class KinshipRepository(
                     return@mutate KinshipWriteResult.BlockedReason(KinshipBlockCode.AMBIGUOUS_FAMILY)
                 FamilyMutationValidator.ChildTargetResult.NeedNewFamily -> {
                     val fid = newPersonId()
-                    val (a, b) = if (coParentId != null) orderedPartners(anchorPersonId, coParentId) else anchorPersonId to null
+                    val (a, b) = if (coParentId != null) orderedPartners(data, anchorPersonId, coParentId) else soloParentSlot(data, anchorPersonId)
                     data.families[fid] = FamilyEntity(fid, a, b)
                     fid
                 }
@@ -502,8 +502,19 @@ class KinshipRepository(
         }
     }
 
-    private fun orderedPartners(a: String, b: String): Pair<String, String> =
-        if (a <= b) a to b else b to a
+    private fun orderedPartners(data: MutableKinshipData, a: String, b: String): Pair<String, String> {
+        val ga = data.people[a]?.gender
+        val gb = data.people[b]?.gender
+        return when {
+            ga == "m" && gb == "f" -> a to b
+            ga == "f" && gb == "m" -> b to a
+            else -> if (a <= b) a to b else b to a
+        }
+    }
+
+    /** Один родитель: женщина — в слот матери (B), иначе в слот отца (A). */
+    private fun soloParentSlot(data: MutableKinshipData, personId: String): Pair<String?, String?> =
+        if (data.people[personId]?.gender == "f") null to personId else personId to null
 
     private fun Person.toNewEntity(id: String): PersonEntity = PersonEntity(
         id = id,
