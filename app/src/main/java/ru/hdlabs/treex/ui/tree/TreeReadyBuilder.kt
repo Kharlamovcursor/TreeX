@@ -15,7 +15,11 @@ object TreeReadyBuilder {
 
     private val graphValidator = GenealogyValidator()
 
-    fun build(graph: GenealogyGraph, mode: TreeLayoutMode = TreeLayoutMode.VERTICAL): TreeUiState.Ready {
+    fun build(
+        graph: GenealogyGraph,
+        mode: TreeLayoutMode = TreeLayoutMode.VERTICAL,
+        anchorId: String? = null,
+    ): TreeUiState.Ready {
         val graphResult = graphValidator.validate(graph, ValidationMode.Read)
         val blocking = graphResult.errors.filter {
             it !is ValidationIssue.DanglingChildRef && it !is ValidationIssue.DanglingPartnerRef &&
@@ -25,8 +29,8 @@ object TreeReadyBuilder {
             throw SaveBlockedException(blocking)
         }
         val layout = when (mode) {
-            TreeLayoutMode.VERTICAL -> SugiyamaLayout.layout(graph)
-            TreeLayoutMode.CROWN -> CrownLayout.layout(graph)
+            TreeLayoutMode.VERTICAL -> SugiyamaLayout.layout(graph, anchorId)
+            TreeLayoutMode.CROWN -> CrownLayout.layout(graph, anchorId)
         }
         val layoutResult = LayoutValidator.validate(layout, graph)
         if (layoutResult.errors.isNotEmpty()) {

@@ -61,4 +61,54 @@ class GenerationAssignerTest {
         )
         assertEquals(GenerationAssigner.assign(g), GenerationAssigner.assign(g))
     }
+
+    // F4 (план 1.0.61): якорь — уровень 0, родители выше, потомки ниже.
+
+    @Test
+    fun anchorCentersTreeParentsAboveChildrenBelow() {
+        val g = graph(
+            listOf(p("pa"), Person("ma", "ma", Gender.FEMALE), p("c"), Person("cb", "cb", Gender.FEMALE), p("d")),
+            Family("f1", "pa", "ma", listOf("c")),
+            Family("f2", "c", "cb", listOf("d")),
+        )
+        val levels = GenerationAssigner.assign(g, "c")
+        assertEquals(0, levels["c"])
+        assertEquals(0, levels["cb"])
+        assertEquals(-1, levels["pa"])
+        assertEquals(-1, levels["ma"])
+        assertEquals(1, levels["d"])
+    }
+
+    @Test
+    fun anchorNullKeepsLegacyTopDownLevels() {
+        val g = graph(
+            listOf(p("pa"), Person("ma", "ma", Gender.FEMALE), p("c"), p("d")),
+            Family("f1", "pa", "ma", listOf("c", "d")),
+        )
+        val levels = GenerationAssigner.assign(g)
+        assertEquals(0, levels["pa"])
+        assertEquals(0, levels["ma"])
+        assertEquals(1, levels["c"])
+        assertEquals(1, levels["d"])
+    }
+
+    @Test
+    fun anchorIsDeterministic() {
+        val g = graph(
+            listOf(p("pa"), Person("ma", "ma", Gender.FEMALE), p("c"), p("d")),
+            Family("f1", "pa", "ma", listOf("c")),
+            Family("f2", "c", "c", listOf("d")),
+        )
+        assertEquals(GenerationAssigner.assign(g, "c"), GenerationAssigner.assign(g, "c"))
+    }
+
+    @Test
+    fun anchorMissingFromGraphFallsBackToRoots() {
+        val g = graph(
+            listOf(p("a"), p("b"), p("c")),
+            Family("f", "a", "b", listOf("c")),
+        )
+        // Якоря нет в древе — поведение как без якоря.
+        assertEquals(GenerationAssigner.assign(g), GenerationAssigner.assign(g, "ghost"))
+    }
 }

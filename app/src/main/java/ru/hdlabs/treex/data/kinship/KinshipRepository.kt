@@ -175,6 +175,10 @@ class KinshipRepository(
                 return@mutate KinshipWriteResult.BlockedReason(KinshipBlockCode.PERSON_NOT_FOUND)
             }
             coParentId?.let { if (it !in data.people) return@mutate KinshipWriteResult.BlockedReason(KinshipBlockCode.PERSON_NOT_FOUND) }
+            // Одна семья на ребёнка (правило 20.12.2026): у существующего человека уже не должно быть семьи родителей.
+            if (data.toGraph().familyWhereChild(existingChildId) != null) {
+                return@mutate KinshipWriteResult.BlockedReason(KinshipBlockCode.ALREADY_HAS_PARENTS)
+            }
             val target = FamilyMutationValidator.childTargetFamilies(data.toGraph(), anchorPersonId, coParentId)
             val familyId = when (target) {
                 FamilyMutationValidator.ChildTargetResult.Ambiguous ->
@@ -232,11 +236,83 @@ class KinshipRepository(
             KinshipWriteResult.Success(existingParentId)
         }
 
+    /**
+     * F3 (план 1.0.61): атомарное «создать карточку родителя и сразу привязать к ребёнку»
+     * в ОДНОЙ транзакции. Ранее это было два вызова (addPersonFromEditor + linkExistingAsParent):
+     * при сбое второго оставалась карточка-сирота, и родитель «не привязывался».
+     * Метод идемпотентен: повтор после сбоя не дублирует карточку (тот же id → тот же человек).
+     */
+    @WorkerThread
+    suspend fun createAndLinkParent(entity: PersonEntity, childId: String, role: ParentRole): KinshipWriteResult =
+        mutate { data ->
+            if (childId !in data.people) return@mutate KinshipWriteResult.BlockedReason(KinshipBlockCode.PERSON_NOT_FOUND)
+            val id = entity.id.ifBlank { newPersonId() }
+            if (id !in data.people) {
+                val now = System.currentTimeMillis()
+                data.people[id] = normalizeEntity(
+                    entity.copy(
+                        id = id,
+                        createdAtMillis = entity.createdAtMillis.takeIf { it > 0 } ?: now,
+                        updatedAtMillis = now,
+                    ),
+                )
+            }
+            val link = linkExistingAsParentLocked(data, childId, id, role)
+            if (link != null) return@mutate link
+            KinshipWriteResult.Success(id)
+        }
+
+    /** Ядро привязки существующего родителя к семье ребёнка; null — успех. */
+    private fun linkExistingAsParentLocked(
+        data: MutableKinshipData,
+        childPersonId: String,
+        existingParentId: String,
+        role: ParentRole,
+    ): KinshipWriteResult? {
+        val fam = data.toGraph().familyWhereChild(childPersonId)
+        if (fam == null) {
+            val familyId = newPersonId()
+            val entity = when (role) {
+                ParentRole.FATHER -> FamilyEntity(familyId, existingParentId, null)
+                ParentRole.MOTHER -> FamilyEntity(familyId, null, existingParentId)
+                ParentRole.UNKNOWN -> FamilyEntity(familyId, existingParentId, null)
+            }
+            data.families[familyId] = entity
+            data.setChildrenForFamily(familyId, listOf(childPersonId))
+            return null
+        }
+        val entity = data.families[fam.id] ?: return KinshipWriteResult.BlockedReason(KinshipBlockCode.PERSON_NOT_FOUND)
+        when (role) {
+            ParentRole.FATHER -> {
+                if (entity.partnerAId != null && entity.partnerAId != existingParentId) {
+                    return KinshipWriteResult.BlockedReason(KinshipBlockCode.SLOT_OCCUPIED)
+                }
+                data.families[fam.id] = entity.copy(partnerAId = existingParentId)
+            }
+            ParentRole.MOTHER -> {
+                if (entity.partnerBId != null && entity.partnerBId != existingParentId) {
+                    return KinshipWriteResult.BlockedReason(KinshipBlockCode.SLOT_OCCUPIED)
+                }
+                data.families[fam.id] = entity.copy(partnerBId = existingParentId)
+            }
+            ParentRole.UNKNOWN -> {
+                if (entity.partnerAId == null) data.families[fam.id] = entity.copy(partnerAId = existingParentId)
+                else if (entity.partnerBId == null) data.families[fam.id] = entity.copy(partnerBId = existingParentId)
+                else return KinshipWriteResult.BlockedReason(KinshipBlockCode.SLOT_OCCUPIED)
+            }
+        }
+        return null
+    }
+
     @WorkerThread
     suspend fun linkExistingAsSibling(anchorPersonId: String, existingSiblingId: String): KinshipWriteResult =
         mutate { data ->
             if (anchorPersonId !in data.people || existingSiblingId !in data.people) {
                 return@mutate KinshipWriteResult.BlockedReason(KinshipBlockCode.PERSON_NOT_FOUND)
+            }
+            // Одна семья на ребёнка (правило 20.12.2026).
+            if (data.toGraph().familyWhereChild(existingSiblingId) != null) {
+                return@mutate KinshipWriteResult.BlockedReason(KinshipBlockCode.ALREADY_HAS_PARENTS)
             }
             when (val pf = FamilyMutationValidator.parentFamilyForSibling(data.toGraph(), anchorPersonId)) {
                 FamilyMutationValidator.ParentFamilyResult.Ambiguous ->
@@ -335,6 +411,24 @@ class KinshipRepository(
                 }
             }
         }
+
+    /**
+     * F1 (план 1.0.61): починка повреждённых данных родства (аналог Gramps Repair).
+     * Убирает висячие ссылки, дубли, лишние семьи у ребёнка (оставляет одну),
+     * пустые семьи. Пишет изменения только если что-то действительно исправлено.
+     */
+    @WorkerThread
+    internal suspend fun repairTree(): KinshipRepair.Report {
+        val before = load()
+        val mutable = before.copyMutable()
+        val report = KinshipRepair.repair(mutable)
+        if (report.hasChanges) {
+            val after = mutable.freeze()
+            database.withTransaction { persistDiff(before, after) }
+            onTreeChanged()
+        }
+        return report
+    }
 
     private suspend fun mutate(block: suspend (MutableKinshipData) -> KinshipWriteResult): KinshipWriteResult {
         val before = load()

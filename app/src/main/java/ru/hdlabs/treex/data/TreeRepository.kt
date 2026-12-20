@@ -53,7 +53,10 @@ import ru.hdlabs.treex.diagnostic.AppEventLog
 import ru.hdlabs.treex.diagnostic.TreeSnapshotRenderer
 import ru.hdlabs.treex.data.PhotoStore
 import ru.hdlabs.treex.data.kinship.KinshipRepository
+import ru.hdlabs.treex.data.kinship.KinshipRepair
 import ru.hdlabs.treex.data.kinship.KinshipWriteResult
+import ru.hdlabs.treex.data.kinship.kinshipBlockCodeText
+import ru.hdlabs.treex.data.kinship.validationIssueText
 import ru.hdlabs.treex.util.NetworkHelper
 import ru.hdlabs.treex.sync.GitRelation
 import ru.hdlabs.treex.sync.inspectGitRefresh
@@ -116,7 +119,12 @@ class TreeRepository(
     }
 
     suspend fun notifyKinshipChanged() {
-        mutex.withLock { generation += 1 }
+        // Важно: вызывается из KinshipRepository.mutate, который в свою очередь вызывается
+        // из deletePerson/detachSpouse/detachParentChild УЖЕ под захваченным `mutex`.
+        // Повторный withLock того же мьютекса в той же корутине — вечная блокировка
+        // (именно из-за неё карточки «не удалялись»). generation — счётчик для отложенной
+        // отправки в Git; гонка здесь безопасна (проверяется повторным чтением под mutex).
+        generation += 1
         schedulePush()
     }
 
@@ -205,8 +213,8 @@ class TreeRepository(
             snapshotLocked(readLocked())
             when (val result = kinship.detachSpouse(personId, spouseId)) {
                 is KinshipWriteResult.Success -> Unit
-                is KinshipWriteResult.BlockedReason -> error(result.code.name)
-                is KinshipWriteResult.Blocked -> error("Не удалось убрать связь")
+                is KinshipWriteResult.BlockedReason -> error(kinshipBlockCodeText(result.code))
+                is KinshipWriteResult.Blocked -> error(result.errors.joinToString("; ") { validationIssueText(it) })
             }
         }
     }
@@ -217,10 +225,26 @@ class TreeRepository(
             snapshotLocked(readLocked())
             when (val result = kinship.detachParent(childId, parentId)) {
                 is KinshipWriteResult.Success -> Unit
-                is KinshipWriteResult.BlockedReason -> error(result.code.name)
-                is KinshipWriteResult.Blocked -> error("Не удалось убрать связь")
+                is KinshipWriteResult.BlockedReason -> error(kinshipBlockCodeText(result.code))
+                is KinshipWriteResult.Blocked -> error(result.errors.joinToString("; ") { validationIssueText(it) })
             }
         }
+    }
+
+    /** F2 (план 1.0.61): привязать уже существующего человека как ребёнка якоря. */
+    suspend fun linkExistingChild(anchorPersonId: String, existingChildId: String) {
+        val kinship = kinshipRepository ?: error("KinshipRepository not bound")
+        when (val result = kinship.linkExistingAsChild(anchorPersonId, existingChildId)) {
+            is KinshipWriteResult.Success -> Unit
+            is KinshipWriteResult.BlockedReason -> error(kinshipBlockCodeText(result.code))
+            is KinshipWriteResult.Blocked -> error(result.errors.joinToString("; ") { validationIssueText(it) })
+        }
+    }
+
+    /** F1 (план 1.0.61): починка повреждённых связей; возвращает отчёт для экрана настроек. */
+    internal suspend fun repairKinship(): KinshipRepair.Report {
+        val kinship = kinshipRepository ?: return KinshipRepair.Report()
+        return kinship.repairTree()
     }
 
     /** Объединение дубликатов только по явному вызову (keep остаётся, remove удаляется). */
@@ -274,8 +298,10 @@ class TreeRepository(
                         }
                         writeOpenLinks(kept + fresh)
                     }
-                    is KinshipWriteResult.BlockedReason -> error(result.code.name)
-                    is KinshipWriteResult.Blocked -> error("Не удалось удалить карточку")
+                    is KinshipWriteResult.BlockedReason -> error(kinshipBlockCodeText(result.code))
+                    is KinshipWriteResult.Blocked -> error(
+                        result.errors.joinToString("; ") { validationIssueText(it) }.ifBlank { "Не удалось удалить карточку" },
+                    )
                 }
             }
         }
@@ -1116,8 +1142,10 @@ private fun PersonEntity.toRecord() = PersonRecord(
 private fun requireKinship(result: KinshipWriteResult) {
     when (result) {
         is KinshipWriteResult.Success -> Unit
-        is KinshipWriteResult.BlockedReason -> error(result.code.name)
-        is KinshipWriteResult.Blocked -> error("Не удалось изменить родство")
+        is KinshipWriteResult.BlockedReason -> error(kinshipBlockCodeText(result.code))
+        is KinshipWriteResult.Blocked -> error(
+            result.errors.joinToString("; ") { validationIssueText(it) }.ifBlank { "Не удалось изменить родство" },
+        )
     }
 }
 

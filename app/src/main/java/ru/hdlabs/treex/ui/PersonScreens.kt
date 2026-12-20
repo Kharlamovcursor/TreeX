@@ -572,7 +572,9 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
                 }
                 // R4: в режиме создания супруга якорь уже выбран в «К кому относится», а сохранение
                 // игнорирует дополнительных супругов у нового человека — скрываем кнопку, чтобы не путать.
-                if (!(creating && role == "spouse")) {
+                // F3: при создании ребёнка блок супруга не нужен — со-родитель выбирается
+                // в строках «Отец»/«Мать» выше; кнопка была бы вводящей в заблуждение.
+                if (!(creating && role == "spouse") && role != "child") {
                     HdSecondaryButton(addSpouseLabel(gender)) { picker = Picker.Spouse }
                 }
                 if (creating && role == "spouse" && anchor.isNotBlank()) {
@@ -582,7 +584,9 @@ fun PersonEditorScreen(routeId: String, role: String, anchor: String, nav: NavHo
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
-                if (!creating || role != "spouse") {
+                // F3: кнопка ведёт в редактор новой карточки с якорем на ЭТОГО человека;
+                // при создании он ещё не сохранён в древо — якорь нерабочий, скрываем кнопку.
+                if (!creating) {
                     Spacer(Modifier.height(8.dp))
                     HdSecondaryButton(addSpouseLabel(gender) + " (новая карточка)") {
                         nav.navigate(Routes.edit("new", "spouse", personId))
@@ -677,6 +681,7 @@ fun PersonDetailScreen(personId: String, nav: NavHostController) {
     var deleteImpact by remember { mutableStateOf<ru.hdlabs.treex.domain.DeletePersonImpact?>(null) }
     var mergeCandidate by remember { mutableStateOf<PersonEntity?>(null) }
     var mergeConfirm by remember { mutableStateOf(false) }
+    var childPicker by remember { mutableStateOf(false) }
     val graph = remember(tree.people, tree.families, tree.familyChildren) { tree.genealogyGraph() }
     if (person == null) {
         HdScaffold(title = "Карточка", onBack = { nav.popBackStack() }) {
@@ -822,6 +827,9 @@ fun PersonDetailScreen(personId: String, nav: NavHostController) {
         Spacer(Modifier.height(8.dp))
         HdSecondaryButton("Добавить ребёнка") { nav.navigate(Routes.edit("new", "child", person.id)) }
         Spacer(Modifier.height(8.dp))
+        // F2: привязать уже существующую карточку как ребёнка (без новой записи).
+        HdSecondaryButton("Привязать существующего ребёнка") { childPicker = true }
+        Spacer(Modifier.height(8.dp))
         HdSecondaryButton("Добавить брата") { nav.navigate(Routes.edit("new", "brother", person.id)) }
         Spacer(Modifier.height(8.dp))
         HdSecondaryButton("Добавить сестру") { nav.navigate(Routes.edit("new", "sister", person.id)) }
@@ -920,6 +928,39 @@ fun PersonDetailScreen(personId: String, nav: NavHostController) {
                 }
             },
             dismissButton = { HdSecondaryButton("Отмена") { confirmDelete = false } },
+        )
+    }
+    // F2: выбор существующей карточки в роли ребёнка. Кандидаты — люди без семьи
+    // родителей (не ребёнок другой семьи), не сам человек, не его родители и супруги.
+    if (childPicker) {
+        val excluded = setOf(person.id) +
+            listOfNotNull(graph.fatherIdOf(person.id), graph.motherIdOf(person.id)) +
+            spouses.map { it.id }
+        val candidates = tree.people.filter { candidate ->
+            candidate.id !in excluded && !candidate.isVacantSlot() &&
+                graph.familyWhereChild(candidate.id) == null
+        }
+        PersonPickDialog(
+            title = "Привязать существующего ребёнка",
+            people = candidates,
+            emptyText = "Нет подходящих карточек: у всех уже есть родители в древе, " +
+                "или это супруг/родитель. Создайте ребёнка новой карточкой.",
+            onDismiss = { childPicker = false },
+            onPick = { id ->
+                childPicker = false
+                scope.launch {
+                    val result = runCatching { repo.linkExistingChild(person.id, id) }
+                    result.onFailure { error ->
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                context,
+                                error.message ?: "Не удалось привязать ребёнка",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                    }
+                }
+            },
         )
     }
 }

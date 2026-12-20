@@ -88,13 +88,12 @@ internal suspend fun persistPersonEditor(
                 changed = true
             }
             "father" -> {
-                kinship.addPersonFromEditor(clean).requireSuccess()
-                kinship.linkExistingAsParent(attach.anchorId, clean.id, ParentRole.FATHER).requireSuccess()
+                // F3: одна транзакция — карточка + привязка; повтор после сбоя идемпотентен.
+                kinship.createAndLinkParent(clean, attach.anchorId, ParentRole.FATHER).requireSuccess()
                 changed = true
             }
             "mother" -> {
-                kinship.addPersonFromEditor(clean).requireSuccess()
-                kinship.linkExistingAsParent(attach.anchorId, clean.id, ParentRole.MOTHER).requireSuccess()
+                kinship.createAndLinkParent(clean, attach.anchorId, ParentRole.MOTHER).requireSuccess()
                 changed = true
             }
             "brother", "sister" -> {

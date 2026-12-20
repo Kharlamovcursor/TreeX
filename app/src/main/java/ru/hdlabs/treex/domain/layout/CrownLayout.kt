@@ -52,8 +52,8 @@ object CrownLayout {
 
     private class Hub(val x: Float, val y: Float, val tx: Float, val ty: Float)
 
-    fun layout(graph: GenealogyGraph): TreeLayout {
-        val levels = GenerationAssigner.assign(graph)
+    fun layout(graph: GenealogyGraph, anchorId: String? = null): TreeLayout {
+        val levels = GenerationAssigner.assign(graph, anchorId)
         val drafts = FamilyBlockBuilder.build(graph, levels)
         val minDraftLevel = drafts.minOfOrNull { it.generationLevel } ?: 0
 

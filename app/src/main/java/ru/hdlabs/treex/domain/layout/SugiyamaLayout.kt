@@ -10,8 +10,8 @@ object SugiyamaLayout {
     /** Сколько карточек «без связей» помещать в один ряд зоны-резерва. */
     private const val ORPHAN_ROW_SIZE = 5
 
-    fun layout(graph: GenealogyGraph): TreeLayout {
-        val levels = GenerationAssigner.assign(graph)
+    fun layout(graph: GenealogyGraph, anchorId: String? = null): TreeLayout {
+        val levels = GenerationAssigner.assign(graph, anchorId)
         val drafts = FamilyBlockBuilder.build(graph, levels)
         val minLevel = levels.values.minOrNull() ?: 0
 

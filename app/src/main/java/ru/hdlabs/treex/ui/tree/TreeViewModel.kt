@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -29,6 +30,9 @@ class TreeViewModel(
 
     init {
         viewModelScope.launch {
+            // F1 (план 1.0.61): до первой отрисовки чиним повреждённые связи (одноразовая
+            // миграция; без неё битые данные блокируют любые записи и «странно» выглядят).
+            runCatching { treeRepository.repairKinship() }
             treeRepository.observe().collect { loadInternal(preserveTransform = true) }
         }
         viewModelScope.launch {
@@ -66,7 +70,11 @@ class TreeViewModel(
             _state.value = TreeUiState.Loading
         }
         try {
-            val ready = TreeReadyBuilder.build(treeRepository.buildGraphSnapshot(), _layoutMode.value)
+            // F4 (план 1.0.61): якорь раскладки — выбранная карточка, иначе «моя карточка».
+            // Предки якоря уходят вверх, потомки — вниз (супруги остаются на одной линии).
+            val anchor = (_state.value as? TreeUiState.Ready)?.selectedPersonId
+                ?: settingsRepository.settings.first().homePersonId.takeIf { it.isNotBlank() }
+            val ready = TreeReadyBuilder.build(treeRepository.buildGraphSnapshot(), _layoutMode.value, anchor)
             _state.value = ready.copy(
                 transform = if (preserveTransform && prevTransform != null) prevTransform else ready.transform,
             )

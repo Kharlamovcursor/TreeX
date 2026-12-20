@@ -276,6 +276,26 @@ fun SettingsScreen(nav: NavHostController) {
                     }
                 }
             }
+            // F1 (план 1.0.61): автоматическая починка битых связей — висячие партнёры/дети,
+            // дубли семей, «лишние» семьи у ребёнка, пустые семьи. Одна семья на ребёнка.
+            Spacer(Modifier.height(10.dp))
+            HdSecondaryButton("Починить древо") {
+                scope.launch {
+                    progress = "Починка родства…"
+                    try {
+                        val report = repo.repairKinship()
+                        feedbackMessage = if (report.hasChanges) {
+                            "Древо починено. ${report.summary()}"
+                        } else {
+                            "Проблем в родстве не найдено."
+                        }
+                    } catch (e: Exception) {
+                        feedbackMessage = e.message ?: "Не удалось починить древо"
+                    } finally {
+                        progress = null
+                    }
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
         HdCard {
