@@ -111,12 +111,15 @@ class Migration4To5Test {
 
     private fun createVersion4Database(): SupportSQLiteDatabase {
         instrumentation.targetContext.deleteDatabase(TEST_DB)
-        helper.createDatabase(TEST_DB, 1).close()
+        // Версия 1 никогда не существовала в коде: первая выпущенная схема — v2
+        // (в 33375f5 стоял exportSchema=false, схема v1 не экспортировалась).
+        // MIGRATION_1_2 — мёртвый код, который ни на одном устройстве не выполнялся,
+        // поэтому цепочка тестов начинается с v2.
+        helper.createDatabase(TEST_DB, 2).close()
         return helper.runMigrationsAndValidate(
             TEST_DB,
             4,
             false,
-            DatabaseMigrations.MIGRATION_1_2,
             DatabaseMigrations.MIGRATION_2_3,
             DatabaseMigrations.MIGRATION_3_4,
         )

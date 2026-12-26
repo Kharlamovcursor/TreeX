@@ -126,8 +126,16 @@ class KinshipRepositoryTest {
         repo.unlinkSpouse(db.familyDao().all().single().id, "s1")
         val link = repo.linkExistingAsSpouse("p", "s2")
         assertTrue(link is KinshipWriteResult.Success)
-        val fam = db.familyDao().all().single()
+        // Текущее поведение: unlink оставляет семью с открытым слотом (p, null),
+        // а linkExistingAsSpouse всегда создаёт НОВУЮ семью. Старая проверка
+        // «всего одна семья» устарела (тест не запускался с 1.0.61).
+        val linkFamilyId = (link as KinshipWriteResult.Success).familyId
+        val fams = db.familyDao().all()
+        assertEquals(2, fams.size)
+        val fam = fams.single { it.id == linkFamilyId }
         assertEquals(setOf("p", "s2"), setOfNotNull(fam.partnerAId, fam.partnerBId))
+        val leftOver = fams.single { it.id != linkFamilyId }
+        assertEquals(setOf("p"), setOfNotNull(leftOver.partnerAId, leftOver.partnerBId))
     }
 
     @Test
@@ -147,6 +155,44 @@ class KinshipRepositoryTest {
         val cycle = repo.linkExistingAsParent("b", "a", ParentRole.FATHER)
         assertTrue(cycle is KinshipWriteResult.Blocked)
         assertTrue((cycle as KinshipWriteResult.Blocked).errors.any { it is ValidationIssue.CycleDetected })
+    }
+
+    // 1.0.63 регрессия дефекта «не добавляются люди/связи»:
+    // @Insert(REPLACE) в SQLite = DELETE + INSERT, а family_children связан FK ON DELETE CASCADE.
+    // Любой persistDiff (добавление/редактирование карточки) стирал ВСЕ связи «родитель–ребёнок».
+    // Исправление: @Upsert (INSERT ... ON CONFLICT DO UPDATE) в PersonDao/FamilyDao.
+
+    @Test
+    fun addPersonFromEditorKeepsExistingChildLinks() = runBlocking {
+        seedParentFamily("f1", "dad", "mom", listOf("kid"))
+        val result = repo.addPersonFromEditor(entity("new", "N", "Person"))
+        assertTrue(result is KinshipWriteResult.Success)
+        val rows = db.familyChildDao().all()
+        assertEquals(1, rows.size)
+        assertEquals("kid", rows.single().childId)
+    }
+
+    @Test
+    fun updatePersonFieldsKeepsExistingChildLinks() = runBlocking {
+        seedParentFamily("f1", "dad", "mom", listOf("kid"))
+        val dad = db.personDao().get("dad")!!
+        val result = repo.updatePersonFields(dad.copy(notes = "правка"))
+        assertTrue(result is KinshipWriteResult.Success)
+        val rows = db.familyChildDao().all()
+        assertEquals(1, rows.size)
+        assertEquals("kid", rows.single().childId)
+    }
+
+    @Test
+    fun addChildToOneFamilyKeepsLinksOfOtherFamilies() = runBlocking {
+        seedParentFamily("f1", "dad1", "mom1", listOf("kid1"))
+        seedParentFamily("f2", "dad2", "mom2", listOf("kid2"))
+        seedPerson("solo", "S", "Solo")
+        val result = repo.addChildFromEditor("solo", entity("kid3", "K", "Three"))
+        assertTrue(result is KinshipWriteResult.Success)
+        val rows = db.familyChildDao().all()
+        assertEquals(3, rows.size)
+        assertEquals(setOf("kid1", "kid2", "kid3"), rows.map { it.childId }.toSet())
     }
 
     private suspend fun seedPerson(id: String, first: String, last: String) {

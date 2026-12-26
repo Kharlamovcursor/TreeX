@@ -10,7 +10,7 @@ navigation = "2.8.5"
 room = "2.8.5"
 datastore = "1.1.1"
 coroutines = "1.9.0"
-serialization = "1.7.3"
+serialization = "1.8.1"
 androidxTest = "1.6.1"
 androidxTestExtJunit = "1.2.1"
 

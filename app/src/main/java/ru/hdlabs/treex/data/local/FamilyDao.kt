@@ -1,9 +1,8 @@
 package ru.hdlabs.treex.data.local
 
 import androidx.room.Dao
-import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -17,7 +16,8 @@ interface FamilyDao {
     @Query("SELECT * FROM families WHERE id = :id")
     suspend fun byId(id: String): FamilyEntity?
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // 1.0.63: @Upsert вместо @Insert(REPLACE) — REPLACE каскадно стирал family_children.
+    @Upsert
     suspend fun upsert(family: FamilyEntity)
 
     @Query("DELETE FROM families WHERE id = :id")

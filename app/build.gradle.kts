@@ -29,8 +29,8 @@ android {
         minSdk = 28
         targetSdk = 35
         // 1.0.35 = 1*10000 + 0*100 + 35. Тег релиза: v1.0.35.
-        versionCode = 10062
-        versionName = "1.0.62"
+        versionCode = 10063
+        versionName = "1.0.63"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -66,6 +66,15 @@ android {
             "GITHUB_FAMILY_PATH",
             gradleStringLiteral(localProp("github.family.path").ifBlank { "family/tree.json" }),
         )
+    }
+
+    // 1.0.63: экспортированные Room-схемы в assets androidTest —
+    // без этого MigrationTestHelper не находил schema JSON и все
+    // миграционные тесты падали (ни разу не запускались на устройстве).
+    sourceSets {
+        getByName("androidTest") {
+            assets.srcDirs("$projectDir/schemas")
+        }
     }
 
     signingConfigs {
